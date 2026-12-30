@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 The nodes are rewritten in TypeScript. Node types, settings and credentials are the same, so flows made with 0.4 keep working after the upgrade.
 
