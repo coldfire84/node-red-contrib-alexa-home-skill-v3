@@ -1,0 +1,12 @@
+# The service's account may use every topic.
+user service
+topic readwrite #
+
+# Each add-in account: its own commands and notifications in, its answers,
+# state and availability out, and the service's availability in.
+pattern read command/%u/#
+pattern read notification/%u/#
+pattern write response/%u/#
+pattern write state/%u/#
+pattern readwrite availability/%u/#
+topic read availability/platform

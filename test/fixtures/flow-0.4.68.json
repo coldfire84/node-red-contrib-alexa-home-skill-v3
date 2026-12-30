@@ -1,0 +1,50 @@
+[
+  {
+    "id": "a1b2c3d4.tab",
+    "type": "tab",
+    "label": "Alexa smoke test",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "e5f6a7b8.conf",
+    "type": "alexa-smart-home-v3-conf",
+    "username": "",
+    "mqttserver": "127.0.0.1",
+    "webapiurl": "127.0.0.1",
+    "contextName": "memory"
+  },
+  {
+    "id": "1c2d3e4f.cmd",
+    "type": "alexa-smart-home-v3",
+    "z": "a1b2c3d4.tab",
+    "conf": "e5f6a7b8.conf",
+    "device": "42",
+    "acknowledge": false,
+    "name": "Kitchen Light",
+    "topic": "kitchen",
+    "x": 140,
+    "y": 80,
+    "wires": [["5a6b7c8d.state", "9e0f1a2b.resp"]]
+  },
+  {
+    "id": "5a6b7c8d.state",
+    "type": "alexa-smart-home-v3-state",
+    "z": "a1b2c3d4.tab",
+    "conf": "e5f6a7b8.conf",
+    "device": "42",
+    "name": "Kitchen Light",
+    "x": 380,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "9e0f1a2b.resp",
+    "type": "alexa-smart-home-v3-resp",
+    "z": "a1b2c3d4.tab",
+    "name": "",
+    "x": 390,
+    "y": 120,
+    "wires": []
+  }
+]
