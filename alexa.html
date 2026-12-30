@@ -11,47 +11,64 @@
   limitations under the License.
 -->
 <script type="text/x-red" data-template-name="alexa-smart-home-v3-conf">
-     <div class="form-row">
-      <label for="node-config-input-username" style="width:130px"><i class="icon-tag"></i> Username</label>
-      <input type="text" id="node-config-input-username">
+  <div class="form-row">
+      <div class="form-tips" id="node-config-account-tips">
+          Your username and password for <a href="https://red.cb-net.co.uk" target="_blank">red.cb-net.co.uk</a>.
+          <b>Check account</b> tests them before you deploy.
+      </div>
   </div>
   <div class="form-row">
-     	<label for="node-config-input-password" style="width:130px"><i class="icon-tag"></i> Password</label>
-      <input type="password" id="node-config-input-password">
-     </div>
+      <label for="node-config-input-username" style="width:130px"><i class="fa fa-user"></i> Username</label>
+      <input type="text" id="node-config-input-username" autocomplete="off">
+  </div>
+  <div class="form-row">
+      <label for="node-config-input-password" style="width:130px"><i class="fa fa-key"></i> Password</label>
+      <input type="password" id="node-config-input-password" autocomplete="off">
+  </div>
      <div class="form-row">
-         <label for="node-config-input-mqttserver" style="width:130px"><i class="icon-tag"></i> MQTT Hostname</label>
+         <label for="node-config-input-mqttserver" style="width:130px"><i class="fa fa-tag"></i> MQTT Hostname</label>
          <input type="text" id="node-config-input-mqttserver">
      </div>
      <div class="form-row">
-         <label for="node-config-input-webapiurl" style="width:130px"><i class="icon-tag"></i> Web API Hostname</label>
+         <label for="node-config-input-webapiurl" style="width:130px"><i class="fa fa-tag"></i> Web API Hostname</label>
          <input type="text" id="node-config-input-webapiurl">
      </div>
-     <div class="form-row" title="Select the Node-RED context store to use with this Node.">
-         <label for="node-config-input-contextName" style="width:130px"><i class="icon-tag"></i> Context Store</label>
-         <select id="node-config-input-contextName"></select>
-         <div id="contextName-hint"></div>
-         <br />
-         <div class="form-tips">
-             This node requires a Node-RED memory-based <a href='https://nodered.org/docs/user-guide/context' target="_blank">context store</a>.
-         </div>
+     <div class="form-row">
+         <label style="width:130px">&nbsp;</label>
+         <button type="button" id="node-config-check-account" class="red-ui-button" aria-describedby="node-config-check-result"><i class="fa fa-sign-in" aria-hidden="true"></i> Check account</button>
+     </div>
+     <div class="form-row" id="node-config-check-result-row" style="display: none;">
+         <label style="width:130px">&nbsp;</label>
+         <span id="node-config-check-result" role="status" aria-live="polite" style="display: inline-block; width: 70%; vertical-align: top;"></span>
      </div>
 </script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3-conf">
-  <p>If you don't have an account on the bridge create one
-     <a target="_blank" href="https://red.cb-net.co.uk">here</a>.</p>
+  <p>Connects Node-RED to your account at
+     <a target="_blank" href="https://red.cb-net.co.uk">red.cb-net.co.uk</a>. Create the account there first.</p>
+  <h3>Properties</h3>
+  <dl class="message-properties">
+    <dt>Username, Password</dt><dd>your login for the service. <b>Check account</b> tests them before
+      you deploy and shows how many devices the account has.</dd>
+    <dt>MQTT Hostname, Web API Hostname</dt><dd>the service's servers. Leave them as they are.</dd>
+  </dl>
+  <h3>Details</h3>
+  <p>The nodes connect with TLS on port 8883 and check the server's certificate.</p>
+  <p>Once the account's device list has loaded, state for a device that is not on the account is not
+     sent, and the log names the device once a day. To load the list again, press the refresh button
+     next to the device list in a command or state node.</p>
 </script>
 
 <script type="text/javascript">
-  // ## Modified to include mqtt / webapi services ??
   RED.nodes.registerType("alexa-smart-home-v3-conf", {
     category: "config",
     defaults: {
       username: {},
       mqttserver: { value: "mq-red.cb-net.co.uk" },
       webapiurl: { value: "red.cb-net.co.uk" },
-      contextName: { value: "default" },
+      // Saved by earlier versions and ignored; kept so their flows load unchanged.
+      contextName: { value: "memory" },
+      statefilter: { value: true },
     },
     credentials: {
       username: { type: "text" },
@@ -61,84 +78,80 @@
     label: function () {
       return this.username;
     },
-    oneditsave: function () {
-      var node = this;
-      var user = $("#node-config-input-username").val();
-      var pass = $("#node-config-input-password").val();
-      var mqttserver = $("#node-config-input-mqttserver").val();
-      var webapiurl = $("#node-config-input-webapiurl").val();
-      // console.log('***** saving context store: ' + $('#node-config-input-contextName').val());
-      console.log("pass: ", pass);
-      if (pass != "_PWD_") {
-        var account = {
-          id: node.id,
-          user: user,
-          pass: pass,
-          mqtt: mqttserver,
-          webapi: webapiurl,
-        };
-        $.ajax({
-          data: JSON.stringify(account),
-          url: "alexa-smart-home-v3/new-account",
-          contentType: "application/json",
-          type: "POST",
-          processData: false,
-        });
-      }
-    },
     oneditprepare: function () {
-      var node = this;
-      var contextName = node.contextName || undefined;
-      // console.log('***** settings: ' + JSON.stringify(RED.settings));
-      for (let store of RED.settings.context.stores) {
-        // console.log('***** adding store: ' + store);
-        $("<option/>", {
-          value: store,
-          text: store,
-        }).appendTo("#node-config-input-contextName");
-      }
-      if (contextName != "default" && contextName != undefined)
-        $("#node-config-input-contextName").val(node.contextName).change();
+      window.alexaSmartHomeV3.prepareAccountCheck(this.id);
     },
   });
 </script>
 
+<script src="resources/node-red-contrib-alexa-smart-home/alexa-editor.js"></script>
+
 <script type="text/x-red" data-template-name="alexa-smart-home-v3">
   <div class="form-row">
-  	<label for="node-input-conf"><i class="icon-tag"></i> Account</label>
+  	<label for="node-input-conf"><i class="fa fa-tag"></i> Account</label>
   	<input type="text" id="node-input-conf">
   </div>
   <div class="form-row">
-  	<label for="node-input-device"><i class="icon-tag"></i> Device</label>
+  	<label for="node-input-device"><i class="fa fa-tag"></i> Device</label>
   	<select id="node-input-device">
   	</select>
-         <a id="node-input-device-refresh" class="red-ui-button"><i class="fa fa-refresh"></i></a>
+         <button type="button" id="node-input-device-refresh" class="red-ui-button" title="Refresh device list" aria-label="Refresh device list"><i class="fa fa-refresh" aria-hidden="true"></i></button>
+  </div>
+  <div class="form-row">
+      <label>&nbsp;</label>
+      <div style="display: inline-block; width: 70%; vertical-align: top;">
+          <span id="node-input-device-status" role="status" aria-live="polite"></span>
+          <button type="button" id="node-input-device-retry" class="red-ui-button red-ui-button-small" style="display: none; margin-left: 4px;">Retry</button>
+      </div>
   </div>
      <div class="form-row">
          <label>&nbsp;</label>
          <input type="checkbox" id="node-input-acknowledge" style="display: inline-block; width: auto; vertical-align: top;">
-         <label for="node-input-acknowledge" style="width: 70%"> Auto Acknowledge</span>
+         <label for="node-input-acknowledge" style="width: 70%"> Auto Acknowledge</label>
      </div>
      <div class="form-row">
-         <label for="node-input-topic"><i class="icon-tag"></i> Topic</label>
+         <label for="node-input-topic"><i class="fa fa-tag"></i> Topic</label>
          <input type="text" id="node-input-topic">
      </div>
      <input type="hidden" id="node-input-name">
-     </div>
 </script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3">
-  <p>This node provides a Device endpoint for the Alexa/ Google Assistant device bridge.
-     To use this node you will need to create an account and declare some devices
-     <a target="_blank" href="https://red.cb-net.co.uk">here</a>.
-     You will also need to link the skill with your Amazon Echo/ Google account</p>
-     <p>Instructions can be found
-     <a target="_blank" href="https://red.cb-net.co.uk/docs">here</a></p>
-     <p>The <i>Topic</i> field is optional and will be added to any messages sent from
-     the node.</p>
-     <p>Auto Acknowledge tells Alexa the command succeeded no matter what. If you un-tick
-     this option you will need to add a <i>Alexa Home Response</i> node to the flow, injecting
-     msg.acknowledge into your flow.</p>
+  <p>Sends a message for each Alexa or Google Assistant command to one device. The device must be
+     on your account at <a target="_blank" href="https://red.cb-net.co.uk">red.cb-net.co.uk</a>, and
+     the skill linked in the Alexa or Google Home app. See the
+     <a target="_blank" href="https://red.cb-net.co.uk/help/start">setup guide</a>.</p>
+  <h3>Properties</h3>
+  <dl class="message-properties">
+    <dt>Account</dt><dd>the account node that connects to the service.</dd>
+    <dt>Device</dt><dd>the device this node receives commands for. The list loads when you choose
+      the account.</dd>
+    <dt>Auto Acknowledge</dt><dd>when ticked, the node reports success as soon as a command arrives.
+      Untick it to answer from your flow with an <i>Alexa Smart Home v3 Response</i> node,
+      within 1 second.</dd>
+    <dt class="optional">Topic</dt><dd>copied to <code>msg.topic</code>.</dd>
+  </dl>
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>command <span class="property-type">string</span></dt>
+    <dd>the command, for example <code>TurnOn</code>, <code>SetBrightness</code> or <code>SetColor</code>.</dd>
+    <dt>payload <span class="property-type">various</span></dt>
+    <dd>the command's value, for example <code>"ON"</code> or a brightness. Not set for commands without a value.</dd>
+    <dt class="optional">temperatureScale <span class="property-type">string</span></dt>
+    <dd>for thermostat setpoints. <code>CELSIUS</code> or <code>FAHRENHEIT</code> from Alexa, always <code>CELSIUS</code> from Google.</dd>
+    <dt class="optional">extraInfo <span class="property-type">object</span></dt>
+    <dd>for Alexa commands, the device's cookie (extra details saved with the device).</dd>
+    <dt class="optional">params <span class="property-type">object</span></dt>
+    <dd>for Google commands, the parameters as Google sent them.</dd>
+    <dt>name <span class="property-type">string</span></dt>
+    <dd>the device's name.</dd>
+    <dt>topic <span class="property-type">string</span></dt>
+    <dd>the node's Topic setting.</dd>
+    <dt>acknowledge <span class="property-type">boolean</span></dt>
+    <dd>the Auto Acknowledge setting. Set it to <code>true</code> or <code>false</code> before a Response node.</dd>
+    <dt>_messageId, _endpointId, _confId</dt>
+    <dd>identify the command for the Response and State nodes. Keep them on the message.</dd>
+  </dl>
 </script>
 
 <script type="text/javascript">
@@ -159,81 +172,13 @@
       return this.name || "Alexa Smart Home v3";
     },
     oneditsave: function () {
-      var n = $("#node-input-device option:selected").text();
-      //console.log("selected name " + n);
-      this.name = n;
-      $("#node-input-name").val(n);
+      window.alexaSmartHomeV3.saveDeviceName(this);
     },
     oneditprepare: function () {
-      var node = this;
-
-      //console.log("foo " + node.device);
-      if (typeof node.acknowledge === "undefined") {
+      if (typeof this.acknowledge === "undefined") {
         $("#node-input-acknowledge").prop("checked", true);
       }
-
-      $("#node-input-device").change(function () {
-        $("#node-input-name").val(
-          $("#node-input-device option:selected").text()
-        );
-      });
-
-      var getDevs = function (account) {
-        $.getJSON("alexa-smart-home-v3/devices/" + account, function (data) {
-          $("#node-input-device").find("option").remove().end();
-          for (d in data) {
-            console.log(
-              "device info:",
-              data[d].endpointId,
-              data[d].friendlyName
-            );
-            $("<option/>", {
-              value: parseInt(data[d].endpointId),
-              text: data[d].friendlyName,
-            }).appendTo("#node-input-device");
-          }
-          if (node.device) {
-            $("#node-input-device").val(node.device);
-          }
-        }).fail(function (jqXHR, textStatus, errorThrown) {
-          console.log("problem getting devices");
-          console.log(textStatus);
-        });
-      };
-
-      if (node.conf) {
-        var account = $("#node-input-conf").val();
-        console.log("account: ", account);
-        if (account != "_ADD_") {
-          getDevs(account);
-        }
-      }
-
-      $("#node-input-conf").change(function () {
-        var account = $("#node-input-conf").val();
-        console.log("account changed: ", account);
-        if (account != "_ADD_") {
-          getDevs(account);
-        } else {
-          console.log("new account");
-          $("#node-input-device").find("option").remove().end();
-          $("#node-input-device").val("");
-        }
-      });
-
-      $("#node-input-device-refresh").click(function () {
-        $("#node-input-device-refresh").addClass("disabled");
-        var account = $("#node-input-conf").val();
-        $.ajax({
-          url: "alexa-smart-home-v3/refresh/" + account,
-          type: "POST",
-        }).done(function (data) {
-          setTimeout(function () {
-            getDevs(account);
-            $("#node-input-device-refresh").removeClass("disabled");
-          }, 3000);
-        });
-      });
+      window.alexaSmartHomeV3.prepareDevicePicker(this);
     },
   });
 </script>
@@ -242,56 +187,82 @@
 
 <script type="text/x-red" data-template-name="alexa-smart-home-v3-state">
   <div class="form-row">
-      <label for="node-input-conf"><i class="icon-tag"></i> Account</label>
+      <label for="node-input-conf"><i class="fa fa-tag"></i> Account</label>
       <input type="text" id="node-input-conf">
   </div>
   <div class="form-row">
-      <label for="node-input-device"><i class="icon-tag"></i> Device</label>
+      <label for="node-input-device"><i class="fa fa-tag"></i> Device</label>
       <select id="node-input-device">
       </select>
-      <a id="node-input-device-refresh" class="red-ui-button"><i class="fa fa-refresh"></i></a>
+      <button type="button" id="node-input-device-refresh" class="red-ui-button" title="Refresh device list" aria-label="Refresh device list"><i class="fa fa-refresh" aria-hidden="true"></i></button>
+  </div>
+  <div class="form-row">
+      <label>&nbsp;</label>
+      <div style="display: inline-block; width: 70%; vertical-align: top;">
+          <span id="node-input-device-status" role="status" aria-live="polite"></span>
+          <button type="button" id="node-input-device-retry" class="red-ui-button red-ui-button-small" style="display: none; margin-left: 4px;">Retry</button>
+      </div>
   </div>
   <input type="hidden" id="node-input-name">
-  </div>
 </script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3-state">
-  <p>This node provides state reporting to the Web App.</p>
-  <p>Place this node after Alexa Smart Home v3, MQTT out or similar nodes.</p>
-  <p>Expects specific inbound message format, namely msg.payload.state and msg.acknowledge elements:</p>
+  <p>Reports the state of one device to Alexa and Google, so their apps show it.</p>
+  <h3>Properties</h3>
+  <dl class="message-properties">
+    <dt>Account</dt><dd>the account node that connects to the service.</dd>
+    <dt>Device</dt><dd>the device to report. The list loads when you choose the account.</dd>
+  </dl>
+  <h3>Inputs</h3>
+  <p>Two kinds of message:</p>
+  <ul>
+    <li><b>From a command node</b>, directly or through your flow. The node works out the state from
+      <code>msg.command</code> and <code>msg.payload</code>, and reports it only when
+      <code>msg.acknowledge</code> is <code>true</code> (or <code>1</code> or <code>"1"</code>). The
+      command node sets <code>msg.acknowledge</code> from its Auto Acknowledge setting. Your flow can
+      change it: <code>true</code> if the device changed, <code>false</code> if it did not.</li>
+    <li><b>Built by your flow</b>, with no <code>msg.command</code>. Set <code>msg.payload.state</code>,
+      for example <code>{ "power": "ON", "brightness": 80 }</code>.</li>
+  </ul>
+  <p>Properties of <code>msg.payload.state</code>:</p>
   <pre>
-  msg {
-      acknowledge: true,
-      payload {
-          state {
-              "brightness": 0-100,
-              "colorBrightness": 0-1,
-              "colorHue": 0-360,
-              "colorSaturation": 0-1,
-              "colorTemperature": 0-10000,
-              "contact" : "DETECTED" || "NOT_DETECTED",
-              "input": string,
-              "lock": "LOCKED" || "UNLOCKED",
-              "mode" : string,
-              "motion" : "DETECTED" || "NOT_DETECTED",
-              "mute" : "ON" || "OFF",
-              "percentage": number,
-              "percentageDelta": number,
-              "playback": playback,
-              "power": "ON" || "OFF",
-              "rangeValue" : number,
-              "rangeValueDelta" : number,
-              "temperature": number,
-              "thermostatMode": "HEAT" || "COOL",
-              "thermostatSetPoint" : number,
-              "targetSetpointDelta": number,
-              "volume": number,
-              "volumeDelta": number
-          }
-      }
-  }
+brightness           whole number 0-100
+colorBrightness      0-1    (colorHue, colorSaturation and colorBrightness
+colorHue             0-360   always together, and not with colorTemperature)
+colorSaturation      0-1
+colorTemperature     whole number 1000-10000 (kelvin)
+contact              "DETECTED" or "NOT_DETECTED"
+input                non-empty string
+lock                 "LOCKED" or "UNLOCKED"
+mode                 non-empty string
+motion               "DETECTED" or "NOT_DETECTED"
+mute                 "ON" or "OFF" (or true or false)
+percentage           whole number 0-100
+percentageDelta      -100 to 100
+playback             non-empty string
+power                "ON" or "OFF"
+rangeValue           number
+rangeValueDelta      number
+temperature          number
+thermostatMode       "AUTO", "COOL", "ECO", "EM_HEAT", "HEAT" or "OFF"
+thermostatSetPoint   -100 to 100
+targetSetpointDelta  number
+volume               whole number 0-100
+volumeDelta          -100 to 100
   </pre>
-  <p>Failure to include msg.acknowledge (set to true, not "true") will result in the state update being discarded.</p>
+  <p>A state with a value outside these rules is not sent, and the node warns with the property and
+     what it must be. Any other property is not sent, and the node warns about it once.</p>
+  <h3>Details</h3>
+  <p>The first update for a device is sent at once. Updates in the next half second are merged and
+     sent together. A later value replaces an earlier one, and changes (<code>percentageDelta</code>,
+     <code>rangeValueDelta</code>, <code>targetSetpointDelta</code>, <code>volumeDelta</code>) are
+     added up. A repeat of the last state is dropped, except for changes.</p>
+  <p>For a relative command such as <code>AdjustBrightness</code> or
+     <code>IncreaseColorTemperature</code>, the node adds the change to the last state it reported
+     and keeps the result in range. Until it knows the current value, it sends the change where the
+     property has one (for example <code>percentageDelta</code>) and otherwise nothing. Send the
+     device's state once to set it. Commands with no state, such as <code>Play</code>,
+     <code>Stop</code>, <code>ChangeChannel</code> or <code>Activate</code>, are ignored.</p>
 </script>
 
 <script type="text/javascript">
@@ -311,76 +282,10 @@
       return this.name || "Alexa Smart Home v3 State";
     },
     oneditsave: function () {
-      var n = $("#node-input-device option:selected").text();
-      //console.log("selected name " + n);
-      this.name = n;
-      $("#node-input-name").val(n);
+      window.alexaSmartHomeV3.saveDeviceName(this);
     },
     oneditprepare: function () {
-      var node = this;
-
-      $("#node-input-device").change(function () {
-        $("#node-input-name").val(
-          $("#node-input-device option:selected").text()
-        );
-      });
-
-      var getDevs = function (account) {
-        $.getJSON("alexa-smart-home-v3/devices/" + account, function (data) {
-          $("#node-input-device").find("option").remove().end();
-          for (d in data) {
-            console.log(
-              "device info:",
-              data[d].endpointId,
-              data[d].friendlyName
-            );
-            $("<option/>", {
-              value: parseInt(data[d].endpointId),
-              text: data[d].friendlyName,
-            }).appendTo("#node-input-device");
-          }
-          if (node.device) {
-            $("#node-input-device").val(node.device);
-          }
-        }).fail(function (jqXHR, textStatus, errorThrown) {
-          console.log("problem getting devices");
-          console.log(textStatus);
-        });
-      };
-
-      if (node.conf) {
-        var account = $("#node-input-conf").val();
-        console.log("account: ", account);
-        if (account != "_ADD_") {
-          getDevs(account);
-        }
-      }
-
-      $("#node-input-conf").change(function () {
-        var account = $("#node-input-conf").val();
-        console.log("account changed: ", account);
-        if (account != "_ADD_") {
-          getDevs(account);
-        } else {
-          console.log("new account");
-          $("#node-input-device").find("option").remove().end();
-          $("#node-input-device").val("");
-        }
-      });
-
-      $("#node-input-device-refresh").click(function () {
-        $("#node-input-device-refresh").addClass("disabled");
-        var account = $("#node-input-conf").val();
-        $.ajax({
-          url: "alexa-smart-home-v3/refresh/" + account,
-          type: "POST",
-        }).done(function (data) {
-          setTimeout(function () {
-            getDevs(account);
-            $("#node-input-device-refresh").removeClass("disabled");
-          }, 3000);
-        });
-      });
+      window.alexaSmartHomeV3.prepareDevicePicker(this);
     },
   });
 </script>
@@ -393,13 +298,17 @@
 ></script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3-resp">
-  <p>This node sends a response to Alexa to acknowledge if the command
-  succeeded or not. To use this node you will need to un check the
-  <i>Auto Acknowledge</i> check box in the Alexa Home node that starts
-  the flow. Responses must be sent with in 2 seconds of
-  receiving the request otherwise a timeout message will be returned
-  to the Alexa service.</p>
-  <p>The message must come from the Alexa Home input node and expects msg.acknowledge to be either true or false.</p>
+  <p>Tells Alexa or Google whether a command succeeded. Use it when <i>Auto Acknowledge</i> is
+     unticked on the <i>Alexa Smart Home v3</i> command node that received the command.</p>
+  <h3>Inputs</h3>
+  <dl class="message-properties">
+    <dt>acknowledge <span class="property-type">boolean</span></dt>
+    <dd><code>true</code> if the command succeeded. Any other value reports a failure.</dd>
+    <dt>_messageId, _endpointId, _confId</dt>
+    <dd>set by the command node. Keep them on the message.</dd>
+  </dl>
+  <p>Send it within 1 second of the command. After that, Alexa or Google may already have reported
+     the device as not responding, and the node logs a warning.</p>
 </script>
 
 <script type="text/javascript">

@@ -28,9 +28,6 @@ export default tseslint.config(
       'coverage/**',
       'reports/**',
       '.stryker-tmp/**',
-      // The 0.4 add-in, until the TypeScript nodes replace it.
-      'alexa.js',
-      'test/load.test.js',
     ],
   },
   {
@@ -56,9 +53,6 @@ export default tseslint.config(
       },
     },
     plugins: { n: nodePlugin, unicorn },
-    // The Node.js versions the TypeScript code supports. package.json says
-    // the same (engines) once these nodes replace alexa.js.
-    settings: { node: { version: '^22.9.0 || >=24' } },
     rules: {
       // Disabling a rule must say why.
       '@eslint-community/eslint-comments/require-description': 'error',

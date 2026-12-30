@@ -11,41 +11,53 @@
     "google",
     "google-assistant"
   ],
+  "homepage": "https://github.com/coldfire84/node-red-contrib-alexa-home-skill-v3#readme",
   "bugs": {
     "url": "https://github.com/coldfire84/node-red-contrib-alexa-home-skill-v3/issues"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/coldfire84/node-red-contrib-alexa-home-skill-v3"
+    "url": "git+https://github.com/coldfire84/node-red-contrib-alexa-home-skill-v3.git"
   },
-  "homepage": "https://red.cb-net.co.uk/",
-  "node-red": {
-    "nodes": {
-      "alexa": "alexa.js"
-    }
-  },
-  "author": "Chris Bradford <support@cb-net.co.uk>",
   "license": "Apache-2.0",
+  "author": "Chris Bradford <support@cb-net.co.uk>",
+  "type": "commonjs",
+  "files": [
+    "dist/**/*.js",
+    "dist/alexa.html",
+    "dist/icons/",
+    "resources/alexa-editor.js"
+  ],
   "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run && node --test test/load.test.js",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p tsconfig.editor.json",
+    "test": "vitest run",
     "test:unit": "vitest run --config vitest.unit.config.mts",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
+    "check:pack": "node scripts/check-pack.mjs",
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:deps": "depcruise src --config .dependency-cruiser.cjs",
     "check:dead-code": "knip",
     "check:duplication": "jscpd",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && node --test test/load.test.js && npm run check:deps && npm run check:dead-code && npm run check:duplication && npm run check:licenses"
+    "check:package": "publint --strict",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage && npm run check:deps && npm run check:dead-code && npm run check:duplication && npm run check:pack && npm run check:package && npm run check:licenses"
+  },
+  "engines": {
+    "node": "^22.9.0 || >=24"
+  },
+  "node-red": {
+    "version": ">=4.1.0",
+    "nodes": {
+      "alexa": "dist/alexa.js"
+    }
   },
   "dependencies": {
-    "body-parser": "^1.19.0",
-    "mqtt": "^4.2.8",
-    "semver": "^7.3.2",
-    "uuid": "^7.0.3"
+    "mqtt": "^5.18.1"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
@@ -56,8 +68,10 @@
     "@stryker-mutator/api": "^10.3.0",
     "@stryker-mutator/core": "^10.3.0",
     "@stryker-mutator/vitest-runner": "^10.3.0",
+    "@types/jquery": "^4.0.1",
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
+    "aedes": "^2.2.1",
     "dependency-cruiser": "^18.9.1",
     "eslint": "^10.17.0",
     "eslint-plugin-n": "^18.6.0",
@@ -68,7 +82,11 @@
     "globals": "^17.15.1",
     "jscpd": "^5.5.0",
     "knip": "^6.59.0",
+    "node-red": "^5.0.12",
+    "node-red-node-test-helper": "^0.3.6",
     "prettier": "^3.10.3",
+    "publint": "^0.3.25",
+    "selfsigned": "^5.5.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.79.0",
     "vitest": "^5.1.2"

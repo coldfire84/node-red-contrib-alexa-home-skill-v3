@@ -1,0 +1,495 @@
+/**
+ * Characterisation: state node (alexa-smart-home-v3-state).
+ *
+ * The node debounces through a 250 ms interval and only publishes updates
+ * older than 1000 ms. The tests fake setInterval and Date (the node's clock
+ * reads them at call time) and move time on; one test keeps real timers to
+ * record the latency baseline.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { FakeMqttClient, Published } from './harness.js';
+import { discoveryEndpoint } from './fixtures/devices.js';
+import { httpsCalls, lastClient, setDevicesResponse } from './harness.js';
+import {
+  anInstallId,
+  DEVICE,
+  alexaNode,
+  commandNode,
+  account,
+  credentials,
+  helper,
+  loadFlow,
+  out,
+  stateNode,
+  tick,
+  useNodeRed,
+} from './red.js';
+
+useNodeRed();
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const byName = (left: string, right: string): number =>
+  left.localeCompare(right);
+
+const SETTLE_MS = 1600; // more than two state windows
+/** The longest random wait before the known state is sent again. */
+const RECOVERY_WAIT_MS = 30_000;
+
+/** Loads the flow; with fake timers unless the test measures real time. */
+async function setup({ realTimers = false } = {}): Promise<{
+  client: FakeMqttClient;
+  state: ReturnType<typeof helper.getNode>;
+}> {
+  const client = await loadFlow([
+    account(),
+    commandNode({ wires: [['state']] }),
+    stateNode(),
+    out(),
+  ]);
+  // After loading: Node-RED's own start-up uses real timers.
+  if (!realTimers) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  }
+  return { client: client, state: helper.getNode('state') };
+}
+
+const statePublishes = (client: FakeMqttClient): Published[] =>
+  client.published.filter(({ topic }) => topic.startsWith('state/'));
+
+async function settle(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(SETTLE_MS);
+}
+
+describe('state snapshot on reconnect', () => {
+  it('sends the known state again after availability when the connection comes back', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { power: 'ON', brightness: 80 } } });
+    await settle();
+    client.emit('offline');
+    client.connected = false;
+    // Reported while offline: not sent, but kept.
+    state.receive({ payload: { state: { brightness: 30 } } });
+    await settle();
+    expect(statePublishes(client)).toHaveLength(1);
+    const availabilityBefore = client.availability.length;
+    client.simulateConnect();
+    expect(client.availability).toHaveLength(availabilityBefore + 1);
+    // The known state follows within the random wait of up to 30 s.
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+    const reports = statePublishes(client);
+    expect(reports).toHaveLength(2);
+    expect(reports[1]?.message).toEqual({
+      messageId: expect.stringMatching(/^[\da-f-]{36}$/) as unknown,
+      installId: anInstallId,
+      payload: { state: { brightness: 30, power: 'ON' } },
+    });
+    expect((reports[1]?.message as { messageId: string }).messageId).not.toBe(
+      (reports[0]?.message as { messageId: string }).messageId,
+    );
+  });
+});
+
+describe('publishing', () => {
+  it('publishes msg.payload.state to state/<user>/<device> at once', async () => {
+    const { client, state } = await setup({ realTimers: true });
+    const sent = Date.now();
+    const published = new Promise<number>((resolve) =>
+      client.once('_published', () => {
+        resolve(Date.now());
+      }),
+    );
+    state.receive({ payload: { state: { power: 'ON', brightness: 80 } } });
+    const at = await published;
+    const latency = at - sent;
+    expect(latency).toBeLessThan(100);
+    const [report] = statePublishes(client);
+    expect(report?.topic).toBe('state/user/42');
+    expect(report?.message).toEqual({
+      messageId: expect.stringMatching(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      ) as unknown,
+      installId: anInstallId,
+      payload: { state: { power: 'ON', brightness: 80 } },
+    });
+  }, 5000);
+
+  it.each([
+    ['SetBrightness', 50, { brightness: 50 }],
+    ['TurnOn', 'ON', { power: 'ON' }],
+    ['Lock', 'Lock', { lock: 'LOCKED' }],
+    [
+      'SetColor',
+      { hue: 1, saturation: 0.5, brightness: 0.5 },
+      { colorHue: 1, colorSaturation: 0.5, colorBrightness: 0.5 },
+    ],
+    ['SetTargetTemperature', 21, { thermostatSetPoint: 21 }],
+    ['AdjustPercentage', 10, { percentageDelta: 10 }],
+  ])(
+    'maps command-node output %s to state',
+    async (command, payload, expected) => {
+      const { client, state } = await setup();
+      state.receive({ command, payload, acknowledge: true });
+      await settle();
+      expect(
+        statePublishes(client).map(
+          (report) => (report.message as { payload: unknown }).payload,
+        ),
+      ).toEqual([{ state: expected }]);
+    },
+    5000,
+  );
+
+  it('converts mute "ON"/"OFF" to booleans', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { mute: 'ON' } } });
+    await settle();
+    expect(statePublishes(client)[0]?.message).toMatchObject({
+      payload: { state: { mute: true } },
+    });
+  }, 5000);
+
+  it('warns and drops command-node output when acknowledge is false', async () => {
+    const { client, state } = await setup();
+    const warn = vi.spyOn(state, 'warn');
+    state.receive({ command: 'TurnOn', payload: 'ON', acknowledge: false });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('state not sent: msg.acknowledge is not true.'),
+    );
+  }, 5000);
+
+  it('logs stateless commands at debug level and drops them', async () => {
+    const { client, state } = await setup();
+    const log = vi.spyOn(state, 'debug');
+    state.receive({ command: 'Play', payload: 'Play', acknowledge: true });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("'stateless' command received"),
+    );
+  }, 5000);
+});
+
+describe('device state', () => {
+  const knownState = (): unknown =>
+    (
+      helper.getNode('conf') as unknown as {
+        session: { deviceState(endpointId: string): unknown };
+      }
+    ).session.deviceState('42');
+
+  it('keeps what the node receives, sampled when it arrives', async () => {
+    const { state } = await setup();
+    const receivedAt = Date.now();
+    state.receive({ command: 'SetBrightness', payload: 50, acknowledge: true });
+    expect(knownState()).toStrictEqual({
+      brightness: { value: 50, sampledAt: receivedAt, recorded: 1 },
+    });
+    await settle();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    expect(knownState()).toStrictEqual({
+      brightness: { value: 50, sampledAt: receivedAt, recorded: 1 },
+      power: { value: 'ON', sampledAt: receivedAt + SETTLE_MS, recorded: 2 },
+    });
+  });
+
+  it('keeps nothing from an update it drops', async () => {
+    const { state } = await setup();
+    state.receive({ command: 'TurnOn', payload: 'ON', acknowledge: false });
+    state.receive({ payload: { state: { power: 1 } } });
+    expect(knownState()).toBeUndefined();
+  });
+});
+
+describe('de-duplication and throttling', () => {
+  it('drops an identical consecutive state payload', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    state.receive({ payload: { state: { power: 'ON' } } });
+    await settle();
+    expect(statePublishes(client)).toHaveLength(1);
+  }, 5000);
+
+  it('sends both updates when they have different keys', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    state.receive({ payload: { state: { brightness: 10 } } });
+    await settle();
+    expect(statePublishes(client)).toHaveLength(2);
+  }, 5000);
+
+  it('sends the first update at once and only the latest of the rest of the window', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { brightness: 10 } } });
+    state.receive({ payload: { state: { brightness: 20 } } });
+    state.receive({ payload: { state: { brightness: 30 } } });
+    expect(statePublishes(client)).toHaveLength(1);
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({ payload: { state: { brightness: 10 } } }),
+      expect.objectContaining({ payload: { state: { brightness: 30 } } }),
+    ]);
+  }, 5000);
+
+  it('sums changes within the window', async () => {
+    const { client, state } = await setup();
+    for (const payload of [10, 15, 5]) {
+      state.receive({
+        command: 'AdjustPercentage',
+        payload,
+        acknowledge: true,
+      });
+    }
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({ payload: { state: { percentageDelta: 10 } } }),
+      expect.objectContaining({ payload: { state: { percentageDelta: 20 } } }),
+    ]);
+  }, 5000);
+});
+
+describe('validation', () => {
+  it.each([
+    [
+      'an out-of-range number',
+      { brightness: 500 },
+      'brightness must be a whole number from 0 to 100; got 500.',
+    ],
+    [
+      'a string for a number',
+      { brightness: 'abc' },
+      'brightness must be a whole number from 0 to 100; got "abc".',
+    ],
+    [
+      'an unknown value',
+      { power: 'MAYBE' },
+      'power must be one of "ON", "OFF"; got "MAYBE".',
+    ],
+    [
+      'an out-of-range colour',
+      { colorHue: 999, colorSaturation: 5, colorBrightness: -1 },
+      'colorHue must be a number from 0 to 360; got 999.',
+    ],
+    [
+      'a partial colour',
+      { colorHue: 10 },
+      'a colour needs all of colorHue, colorSaturation, colorBrightness; got only colorHue.',
+    ],
+  ])(
+    'rejects %s with a warning naming the property',
+    async (_label, stateValue, problem) => {
+      const { client, state } = await setup();
+      const warn = vi.spyOn(state, 'warn');
+      state.receive({ payload: { state: stateValue } });
+      await settle();
+      expect(statePublishes(client)).toEqual([]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining(problem));
+    },
+  );
+
+  it('rejects a non-string enum value', async () => {
+    const { client, state } = await setup();
+    const warn = vi.spyOn(state, 'warn');
+    state.receive({ payload: { state: { power: 1 } } });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('msg.payload.state not valid'),
+    );
+  }, 5000);
+
+  it.each([
+    [
+      'SetMode command output',
+      { command: 'SetMode', payload: 'Wash.Cycle', acknowledge: true },
+    ],
+    ['a flow state update', { payload: { state: { mode: 'Wash.Cycle' } } }],
+  ])('forwards mode from %s', async (_label, input) => {
+    const { client, state } = await setup();
+    state.receive(input);
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({ payload: { state: { mode: 'Wash.Cycle' } } }),
+    ]);
+  });
+
+  it('reports a relative command as the new value from the state sent before', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { brightness: 40 } } });
+    await settle();
+    state.receive({
+      command: 'AdjustBrightness',
+      payload: 10,
+      acknowledge: true,
+    });
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({ payload: { state: { brightness: 40 } } }),
+      expect.objectContaining({ payload: { state: { brightness: 50 } } }),
+    ]);
+  });
+
+  it.each([
+    ['AdjustBrightness', -25],
+    ['FastForward', 'FastForward'],
+  ])(
+    '%s publishes nothing and does not warn when there is nothing to report',
+    async (command, payload) => {
+      const { client, state } = await setup();
+      const warn = vi.spyOn(state, 'warn');
+      state.receive({ command, payload, acknowledge: true });
+      await settle();
+      expect(statePublishes(client)).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    },
+    5000,
+  );
+});
+
+describe('properties the device does not support', () => {
+  it('warns once per property and still sends the state as it was', async () => {
+    // No random wait: the account fetches its device list as it starts.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setDevicesResponse(200, [
+      discoveryEndpoint(DEVICE, 'Lamp', ['PowerController']),
+    ]);
+    const client = await loadFlow([account(), stateNode()]);
+    // The account node fetches the device list when it starts.
+    await vi.waitFor(() => {
+      expect(httpsCalls).toHaveLength(1);
+    });
+    await tick();
+    const state = helper.getNode('state');
+    const warn = vi.spyOn(state, 'warn');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    state.receive({ payload: { state: { power: 'ON', brightness: 40 } } });
+    await settle();
+    state.receive({ payload: { state: { power: 'OFF', brightness: 50 } } });
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({
+        payload: { state: { power: 'ON', brightness: 40 } },
+      }),
+      expect.objectContaining({
+        payload: { state: { power: 'OFF', brightness: 50 } },
+      }),
+    ]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'Kitchen Light state node: brightness is sent, but Alexa and Google are not told about it: the device has PowerController, and brightness needs BrightnessController. Add the capability to the device, or stop sending brightness.',
+    );
+  });
+
+  it('warns once about a property that is not a state property', async () => {
+    const { client, state } = await setup();
+    const warn = vi.spyOn(state, 'warn');
+    state.receive({ payload: { state: { power: 'ON', powerState: 'ON' } } });
+    await settle();
+    state.receive({ payload: { state: { power: 'OFF', powerState: 'OFF' } } });
+    await settle();
+    expect(statePublishes(client)).toHaveLength(2);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'Kitchen Light state node: powerState is not a state property and is not sent; use power.',
+    );
+  });
+
+  /** Loads the flow once the account has fetched its device list. */
+  async function setupWithList(): Promise<{
+    client: FakeMqttClient;
+    state: ReturnType<typeof helper.getNode>;
+  }> {
+    // No random wait: the account fetches its device list as it starts.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const client = await loadFlow([account(), stateNode()]);
+    await vi.waitFor(() => {
+      expect(httpsCalls).toHaveLength(1);
+    });
+    await tick();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    return { client, state: helper.getNode('state') };
+  }
+
+  it('says nothing about properties the device has capabilities for', async () => {
+    // The harness serves the Kitchen Light as the service sends it.
+    const { client, state } = await setupWithList();
+    const warn = vi.spyOn(state, 'warn');
+    state.receive({
+      payload: {
+        state: { power: 'ON', brightness: 40, colorTemperature: 2700 },
+      },
+    });
+    await settle();
+    expect(statePublishes(client)).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('checks no capabilities when the device list does not have them', async () => {
+    setDevicesResponse(200, [{ endpointId: DEVICE, friendlyName: 'Lamp' }]);
+    const { client, state } = await setupWithList();
+    const warn = vi.spyOn(state, 'warn');
+    state.receive({ payload: { state: { brightness: 40 } } });
+    await settle();
+    expect(statePublishes(client)).toHaveLength(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('configuration', () => {
+  it('a state node without an account starts, warns and closes', async () => {
+    await helper.load(alexaNode, [stateNode({ conf: 'missing' })]);
+    const state = helper.getNode('state');
+    expect(state).toBeTruthy();
+    expect(JSON.stringify(helper.log().args)).toContain(
+      'Unable to register state node, account not configured!',
+    );
+    await expect(state.close(true)).resolves.toBeUndefined();
+  });
+
+  it('keeps nothing in the context store', async () => {
+    const { state } = await setup();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    const context = state.context() as unknown as {
+      keys(): string[];
+    };
+    expect(context.keys().toSorted(byName)).toEqual([]);
+  });
+
+  it('reports the same reading again after a redeploy restarts the account', async () => {
+    const flow = (name: string) => [
+      account({ name }),
+      commandNode({ wires: [['state']] }),
+      stateNode({ name }),
+      out(),
+    ];
+    const sendOn = async (): Promise<void> => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      helper.getNode('state').receive({ payload: { state: { power: 'ON' } } });
+      await settle();
+    };
+    const first = await loadFlow(flow('before'));
+    await sendOn();
+    expect(statePublishes(first)).toHaveLength(1);
+    vi.useRealTimers();
+    // The account and the state node restart: the account's known state
+    // is gone, so the same reading must be reported again.
+    await helper.setFlows(flow('after'), 'nodes', credentials);
+    const second = lastClient();
+    expect(second).not.toBe(first);
+    second.simulateConnect();
+    await sendOn();
+    expect(statePublishes(second)).toHaveLength(1);
+  });
+
+  it('drops merged state and leaves no timer when the flow stops', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    state.receive({ payload: { state: { power: 'OFF' } } });
+    await helper.unload();
+    expect(vi.getTimerCount()).toBe(0);
+    await settle();
+    expect(statePublishes(client)).toHaveLength(1);
+  }, 5000);
+});

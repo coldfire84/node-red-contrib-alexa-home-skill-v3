@@ -1,0 +1,332 @@
+[
+  {
+    "name": "command AdjustPercentage",
+    "topic": "state/user/1",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "percentageDelta": -10
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command AdjustRangeValue",
+    "topic": "state/user/2",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "rangeValueDelta": 2
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command AdjustTargetTemperature",
+    "topic": "state/user/3",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "targetSetpointDelta": -1
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command AdjustVolume",
+    "topic": "state/user/4",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "volumeDelta": 5
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command Lock",
+    "topic": "state/user/5",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "lock": "LOCKED"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SelectInput",
+    "topic": "state/user/6",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "input": "HDMI 1"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetBrightness",
+    "topic": "state/user/7",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "brightness": 75
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetColor",
+    "topic": "state/user/8",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "colorBrightness": 0.6524,
+          "colorHue": 350.5,
+          "colorSaturation": 0.7138
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetColorTemperature",
+    "topic": "state/user/9",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "colorTemperature": 2700
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetMode",
+    "topic": "state/user/10",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "mode": "Wash.Cycle.Delicates"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetMute",
+    "topic": "state/user/11",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "mute": true
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetPercentage",
+    "topic": "state/user/12",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "percentage": 40
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetRangeValue",
+    "topic": "state/user/13",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "rangeValue": 3
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetTargetTemperature",
+    "topic": "state/user/14",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "thermostatSetPoint": 21.5
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetThermostatMode",
+    "topic": "state/user/15",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "thermostatMode": "HEAT"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command SetVolume",
+    "topic": "state/user/16",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "volume": 30
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command TurnOff",
+    "topic": "state/user/17",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "power": "OFF"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command TurnOn",
+    "topic": "state/user/18",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "power": "ON"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "command Unlock",
+    "topic": "state/user/19",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "lock": "UNLOCKED"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "flow: contact sensor",
+    "topic": "state/user/20",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "contact": "DETECTED"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "flow: motion sensor",
+    "topic": "state/user/21",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "motion": "NOT_DETECTED"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "flow: temperature sensor",
+    "topic": "state/user/22",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "temperature": 19.5
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "flow: several properties",
+    "topic": "state/user/23",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "brightness": 80,
+          "playback": "Play",
+          "power": "ON"
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "flow: mute off",
+    "topic": "state/user/24",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "mute": false
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "flow: thermostat",
+    "topic": "state/user/25",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "thermostatMode": "HEAT",
+          "thermostatSetPoint": 21
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  }
+]
