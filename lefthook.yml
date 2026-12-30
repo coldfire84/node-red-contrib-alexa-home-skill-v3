@@ -1,0 +1,26 @@
+# Git hooks. Install with: mise run setup
+# Hooks are a convenience, not a guarantee (--no-verify skips them); CI runs
+# the same checks on every pull request. Commands run through `mise x` so
+# the pinned tools are found even when the shell has not activated mise.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: gitleaks
+      run: mise x -- gitleaks git --pre-commit --staged --redact --no-banner
+    - name: prettier
+      glob: '*.{js,cjs,mjs,ts,mts,json,md,yml,yaml,html}'
+      run: mise x -- npx prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    - name: eslint
+      glob: '*.{js,cjs,mjs,ts,mts}'
+      run: mise x -- npx eslint --no-warn-ignored {staged_files}
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: mise x -- npx commitlint --edit {1}
+
+pre-push:
+  jobs:
+    - name: checks
+      run: mise x -- npm run typecheck && mise x -- npm test

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "alexa.js",
+    "src/core/ports.ts",
+    "test/**/*.test.{ts,js}",
+    "scripts/*.mjs",
+    "*.config.{mjs,cjs}"
+  ],
+  "project": ["src/**/*.ts", "test/**/*.{ts,js}", "scripts/**/*.mjs"],
+  "ignoreDependencies": ["@commitlint/cli"]
+}

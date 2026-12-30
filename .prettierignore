@@ -1,0 +1,12 @@
+node_modules/
+dist/
+resources/
+coverage/
+reports/
+.stryker-tmp/
+package-lock.json
+# Node-RED editor templates: kept as Node-RED lays them out.
+alexa.html
+# The 0.4 add-in, until the TypeScript nodes replace it.
+alexa.js
+test/load.test.js
