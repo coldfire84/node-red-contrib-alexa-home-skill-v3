@@ -72,6 +72,7 @@ it('acknowledges an Alexa command and reports the new state', async () => {
     messageId: 'message-1',
     success: true,
     installId: anInstallId,
+    handledMs: expect.any(Number) as unknown,
   });
   const state = await service.nextMessage('state/user/42');
   expect(state.message).toMatchObject({ payload: { state: { power: 'ON' } } });

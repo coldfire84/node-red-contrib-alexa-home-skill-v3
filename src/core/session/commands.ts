@@ -79,8 +79,8 @@ export type CommandInbound = Extract<Inbound, { kind: 'command' }>;
 export interface Responder {
   /** Answers a command that no node supports as failed. */
   readonly fail: (inbound: CommandInbound) => void;
-  /** Notes when a command for one of the nodes arrived. */
-  readonly received: (messageId: unknown) => void;
+  /** Notes when a command for one of the nodes' devices arrived. */
+  readonly received: (messageId: unknown, endpointId: unknown) => void;
   /** The command IDs taken so far, to ignore a repeat. */
   readonly seen: SeenCommands;
 }
@@ -110,7 +110,7 @@ function routeCommand(
     );
     return;
   }
-  received(inbound.messageId);
+  received(inbound.messageId, inbound.endpointId);
   // Set inside the guarded callbacks below.
   const outcome = { isUnsupported: false };
   for (const member of nodes) {

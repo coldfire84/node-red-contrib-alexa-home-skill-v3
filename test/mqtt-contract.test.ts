@@ -36,14 +36,26 @@ const FIXED_UUID = '00000000-0000-4000-8000-000000000000';
 /** Stands in for the install ID, made per run, in the fixtures. */
 const FIXED_INSTALL_ID = '00000000-0000-4000-8000-0000000000aa';
 
-/** The message with its install ID set to FIXED_INSTALL_ID. */
+/** Stands in for handledMs, which depends on how long the test took. */
+const FIXED_HANDLED_MS = 0;
+
+/**
+ * The message with its install ID set to FIXED_INSTALL_ID, and its
+ * handledMs, when it has one, set to FIXED_HANDLED_MS.
+ */
 function withFixedInstall(message: unknown): unknown {
   if (typeof message !== 'object' || message === null) return message;
   const { installId, ...rest } = message as Record<string, unknown>;
   expect(installId).toMatch(
     /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/,
   );
-  return { ...rest, installId: FIXED_INSTALL_ID };
+  if (!('handledMs' in rest)) return { ...rest, installId: FIXED_INSTALL_ID };
+  expect(rest.handledMs).toEqual(expect.any(Number));
+  return {
+    ...rest,
+    installId: FIXED_INSTALL_ID,
+    handledMs: FIXED_HANDLED_MS,
+  };
 }
 
 interface Golden {
@@ -76,11 +88,13 @@ describe('response/ messages', () => {
       const published = client.published.at(-1);
       expect(published).toBeDefined();
       if (published === undefined) return;
-      expectValid(published);
+      // The whole message as sent, handledMs included.
+      const sent: unknown = JSON.parse(published.raw);
+      expectValid({ ...published, message: sent });
       golden.push({
         name,
         topic: published.topic,
-        message: withFixedInstall(published.message),
+        message: withFixedInstall(sent),
       });
     };
 

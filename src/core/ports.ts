@@ -122,11 +122,15 @@ export interface ProtocolAdapter {
   ): readonly Inbound[];
   /** Reads a decoded command message for a command node. */
   readCommand(message: Readonly<Record<string, unknown>>): CommandReading;
-  /** `installId` marks the message as coming from this install. */
+  /**
+   * `installId` marks the message as coming from this install;
+   * `handledMs` is how long after the command arrived it was answered.
+   */
   encodeAck(
     username: string | undefined,
     ack: CommandAck,
     installId?: string,
+    handledMs?: number,
   ): Outbound;
   encodeState(
     username: string | undefined,

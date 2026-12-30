@@ -26,8 +26,25 @@ export const packageDir = path.resolve(
 
 export interface Published {
   topic: string;
+  /** The JSON payload; a response's handledMs is moved to its own field. */
   message: unknown;
   raw: string;
+  /** How long the add-in took to answer, from a response's payload. */
+  handledMs?: unknown;
+}
+
+/**
+ * Moves handledMs out of a response, so expectations on the rest of it do
+ * not depend on how long a test took.
+ */
+function withoutHandledMs(message: unknown): {
+  message: unknown;
+  handledMs?: unknown;
+} {
+  if (typeof message !== 'object' || message === null) return { message };
+  if (!('handledMs' in message)) return { message };
+  const { handledMs, ...rest } = message as Record<string, unknown>;
+  return { message: rest, handledMs };
 }
 
 export class FakeMqttClient extends EventEmitter {
@@ -86,8 +103,11 @@ export class FakeMqttClient extends EventEmitter {
     } catch {
       // keep raw string
     }
-    this.published.push({ topic, message, raw: payload });
-    this.emit('_published', topic, message);
+    const entry = topic.startsWith('response/')
+      ? withoutHandledMs(message)
+      : { message };
+    this.published.push({ topic, ...entry, raw: payload });
+    this.emit('_published', topic, entry.message);
     return this;
   }
   /**

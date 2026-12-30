@@ -12,19 +12,28 @@ interface ResponseMessage {
   readonly messageId: string;
   readonly success: boolean;
   readonly installId?: string;
+  /** Milliseconds from receiving the command to sending this answer. */
+  readonly handledMs?: number;
 }
 
 /**
- * `response/<username>/<endpointId>`: `{ messageId, success, installId }`.
- * The install ID tells the service the answer came from add-in 0.5 or
- * later; services before it ignore the field.
+ * `response/<username>/<endpointId>`:
+ * `{ messageId, success, installId, handledMs }`. The install ID tells the
+ * service the answer came from add-in 0.5 or later, and handledMs how long
+ * the add-in and the flow took to answer; services before them ignore the
+ * fields.
  */
-export function encodeAck(ack: CommandAck, installId?: string): string {
-  // JSON leaves the install ID out when there is none.
+export function encodeAck(
+  ack: CommandAck,
+  installId?: string,
+  handledMs?: number,
+): string {
+  // JSON leaves out the fields that are not known.
   const message: ResponseMessage = {
     messageId: ack.messageId,
     success: ack.success,
     installId,
+    handledMs,
   };
   return JSON.stringify(message);
 }

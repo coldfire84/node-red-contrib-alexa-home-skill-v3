@@ -85,12 +85,14 @@ function createOutbox({
   /** Answers a command that no node supports as failed. */
   const fail = ({ messageId, endpointId }: CommandInbound): void => {
     if (typeof messageId !== 'string') return;
+    const handledMs = timing.answered(messageId, endpointId);
     publish(
       () =>
         adapter.encodeAck(
           account.username,
           { messageId, endpointId: String(endpointId), success: false },
           account.installId,
+          handledMs,
         ),
       'the failure response',
     );
@@ -102,12 +104,22 @@ function createOutbox({
       // Kept across reconnects, for as long as the session.
       seen: createSeenCommands(clock),
     } satisfies Responder,
+    /** Returns how late the answer is, when it is later than the service waits. */
     acknowledge: (ack: CommandAck): number | undefined => {
+      const handledMs = timing.answered(ack.messageId, ack.endpointId);
       publish(
-        () => adapter.encodeAck(account.username, ack, account.installId),
+        () =>
+          adapter.encodeAck(
+            account.username,
+            ack,
+            account.installId,
+            handledMs,
+          ),
         'the response',
       );
-      return timing.lateBy(ack.messageId);
+      return handledMs !== undefined && handledMs > adapter.ackTimeoutMs
+        ? handledMs
+        : undefined;
     },
     publishState: (update: StateUpdate, deviceName: unknown): void => {
       publish(

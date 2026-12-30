@@ -578,6 +578,7 @@ describe('AccountSession', () => {
           messageId: 'm-9',
           success: false,
           installId: account.installId,
+          handledMs: 0,
         }),
       },
     ]);
@@ -1666,6 +1667,7 @@ describe('command IDs', () => {
         messageId: 'm-9',
         success: false,
         installId: account.installId,
+        handledMs: 0,
       }),
     };
     expect(transport.published).toEqual([failed, failed]);
@@ -2681,5 +2683,93 @@ describe("the service's availability", () => {
     runTimers(timers);
     expect(sent()).toHaveLength(before);
     expect(transport.availability.at(-1)?.payload).toContain('"9"');
+  });
+});
+
+describe('handledMs', () => {
+  it('says how long after the command its answer was sent, and when that is too late', () => {
+    const { session, connect, setNow } = setup();
+    session.register(member('a'));
+    const transport = connect();
+    setNow(1000);
+    transport.events.onMessage('command/alice/42', bytes(directive('42')));
+    setNow(1250);
+    expect(
+      session.acknowledge({
+        messageId: 'm-1',
+        endpointId: '42',
+        success: true,
+      }),
+    ).toBeUndefined();
+    expect(transport.published.at(-1)).toEqual({
+      topic: 'response/alice/42',
+      payload: JSON.stringify({
+        messageId: 'm-1',
+        success: true,
+        installId: account.installId,
+        handledMs: 250,
+      }),
+    });
+    transport.events.onMessage(
+      'command/alice/42',
+      bytes({
+        directive: {
+          header: { name: 'TurnOff', messageId: 'm-2' },
+          endpoint: { endpointId: '42' },
+          payload: {},
+        },
+      }),
+    );
+    setNow(1250 + mqttAdapter.ackTimeoutMs + 1);
+    expect(
+      session.acknowledge({
+        messageId: 'm-2',
+        endpointId: '42',
+        success: true,
+      }),
+    ).toBe(mqttAdapter.ackTimeoutMs + 1);
+    expect(JSON.parse(transport.published.at(-1)?.payload ?? '')).toMatchObject(
+      {
+        messageId: 'm-2',
+        handledMs: mqttAdapter.ackTimeoutMs + 1,
+      },
+    );
+  });
+
+  it('times each device of a command with one ID on its own', () => {
+    const { session, connect, setNow } = setup();
+    session.register(member('a', '42'));
+    session.register(member('b', '43'));
+    const transport = connect();
+    setNow(1000);
+    transport.events.onMessage('command/alice/42', bytes(directive('42')));
+    transport.events.onMessage('command/alice/43', bytes(directive('43')));
+    setNow(1100);
+    session.acknowledge({ messageId: 'm-1', endpointId: '42', success: true });
+    setNow(1300);
+    session.acknowledge({ messageId: 'm-1', endpointId: '43', success: true });
+    const answers = transport.published
+      .filter(({ topic }) => topic.startsWith('response/'))
+      .map(
+        ({ payload }) =>
+          (JSON.parse(payload) as { handledMs?: number }).handledMs,
+      );
+    expect(answers).toEqual([100, 300]);
+  });
+
+  it('is left out of an answer to a command it has no record of', () => {
+    const { session, connect } = setup();
+    session.register(member('a'));
+    const transport = connect();
+    session.acknowledge({
+      messageId: 'unknown',
+      endpointId: '42',
+      success: true,
+    });
+    expect(JSON.parse(transport.published.at(-1)?.payload ?? '')).toEqual({
+      messageId: 'unknown',
+      success: true,
+      installId: account.installId,
+    });
   });
 });

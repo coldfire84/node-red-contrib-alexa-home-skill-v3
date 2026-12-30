@@ -19,69 +19,70 @@ function setup() {
 }
 
 describe('createAckTiming', () => {
-  it('says how late an answer after the window is', () => {
+  it('says how long after the command the answer came', () => {
     const { timing, advance } = setup();
-    timing.received('m1');
+    advance(5000);
+    timing.received('m1', '42');
     advance(WINDOW_MS + 1);
-    expect(timing.lateBy('m1')).toBe(WINDOW_MS + 1);
+    expect(timing.answered('m1', '42')).toBe(WINDOW_MS + 1);
   });
 
-  it('says nothing for an answer within the window', () => {
-    const { timing, advance } = setup();
-    timing.received('m1');
-    advance(WINDOW_MS);
-    expect(timing.lateBy('m1')).toBeUndefined();
+  it('says 0 for an answer at once', () => {
+    const { timing } = setup();
+    timing.received('m1', '42');
+    expect(timing.answered('m1', '42')).toBe(0);
   });
 
   it('forgets a command once it is answered', () => {
     const { timing, advance } = setup();
-    timing.received('m1');
+    timing.received('m1', '42');
     advance(WINDOW_MS * 2);
-    timing.lateBy('m1');
-    expect(timing.lateBy('m1')).toBeUndefined();
+    timing.answered('m1', '42');
+    expect(timing.answered('m1', '42')).toBeUndefined();
   });
 
   it('knows nothing of commands it did not see, or without a string ID', () => {
     const { timing, advance } = setup();
-    timing.received(42);
+    timing.received(42, '42');
     advance(WINDOW_MS * 2);
-    expect(timing.lateBy('42')).toBeUndefined();
-    expect(timing.lateBy('other')).toBeUndefined();
+    expect(timing.answered('42', '42')).toBeUndefined();
+    expect(timing.answered('other', '42')).toBeUndefined();
   });
 
   it('keeps an unanswered command for 30 windows', () => {
     const { timing, advance } = setup();
-    timing.received('old');
+    timing.received('old', '42');
     advance(WINDOW_MS * 30);
-    timing.received('kept');
-    expect(timing.lateBy('old')).toBe(WINDOW_MS * 30);
+    timing.received('kept', '42');
+    expect(timing.answered('old', '42')).toBe(WINDOW_MS * 30);
   });
 
   it('drops a command over 30 windows old when another arrives', () => {
     const { timing, advance } = setup();
-    timing.received('old');
+    timing.received('old', '42');
     advance(WINDOW_MS * 30 + 1);
-    timing.received('new');
-    expect(timing.lateBy('old')).toBeUndefined();
+    timing.received('new', '42');
+    expect(timing.answered('old', '42')).toBeUndefined();
   });
-});
 
-describe('createAckTiming: times', () => {
-  it('measures from when the command arrived', () => {
+  it('times each device of a command on its own', () => {
     const { timing, advance } = setup();
-    advance(5000);
-    timing.received('m1');
-    advance(WINDOW_MS * 2);
-    expect(timing.lateBy('m1')).toBe(WINDOW_MS * 2);
+    timing.received('m1', '42');
+    timing.received('m1', '43');
+    advance(100);
+    expect(timing.answered('m1', '42')).toBe(100);
+    advance(50);
+    expect(timing.answered('m1', '43')).toBe(150);
+    expect(timing.answered('m1', '42')).toBeUndefined();
   });
 
   it('keeps a recent arrival when a later command comes in', () => {
     const { timing, advance } = setup();
     advance(WINDOW_MS * 20);
-    timing.received('m1');
+    timing.received('m1', '42');
     advance(1);
-    timing.received('m2');
+    timing.received('m2', '42');
     advance(WINDOW_MS);
-    expect(timing.lateBy('m1')).toBe(WINDOW_MS + 1);
+    expect(timing.answered('m1', '42')).toBe(WINDOW_MS + 1);
   });
 });

@@ -28,6 +28,12 @@ export const anyNumber: Check = (value, path) =>
     ? []
     : fail(path, 'a number', value);
 
+/** A whole number from 0 (a safe integer). */
+export const wholeNumber: Check = (value, path) =>
+  Number.isSafeInteger(value) && (value as number) >= 0
+    ? []
+    : fail(path, 'a whole number from 0', value);
+
 export const numberIn =
   (min: number, max: number): Check =>
   (value, path) =>

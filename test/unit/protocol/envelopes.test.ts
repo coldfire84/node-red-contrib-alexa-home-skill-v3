@@ -26,6 +26,29 @@ describe('encodeAck', () => {
       });
     },
   );
+
+  it('adds the install ID and handledMs, and matches the response contract', () => {
+    const json = encodeAck(
+      { messageId: 'm-1', endpointId: '42', success: true },
+      '0f8e6a52-3c1d-4b7e-9a2f-5d4c3b2a1908',
+      125,
+    );
+    expect(json).toBe(
+      '{"messageId":"m-1","success":true,"installId":"0f8e6a52-3c1d-4b7e-9a2f-5d4c3b2a1908","handledMs":125}',
+    );
+    expect(validateResponseMessage(JSON.parse(json))).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it.each([-1, 1.5, '125', null])(
+    'the response contract refuses handledMs %j',
+    (handledMs) => {
+      expect(
+        validateResponseMessage({ messageId: 'm-1', success: true, handledMs }),
+      ).toMatchObject({ ok: false });
+    },
+  );
 });
 
 describe('stateMessage', () => {

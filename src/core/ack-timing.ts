@@ -1,7 +1,9 @@
 /**
- * When each command arrived, so a manual acknowledgement that comes after
- * the service has stopped waiting can be pointed out. Entries are dropped
- * when answered, and old ones when new commands arrive, so the memory used
+ * When each command arrived, for each device it names (a Google execution
+ * can name several under one ID), so the answer can say how long the
+ * command took to handle, and a manual acknowledgement that comes after the
+ * service has stopped waiting can be pointed out. Entries are dropped when
+ * answered, and old ones when new commands arrive, so the memory used
  * stays small.
  */
 import type { Clock } from './ports.js';
@@ -10,33 +12,40 @@ import type { Clock } from './ports.js';
 const KEEP_WINDOWS = 30;
 
 export interface AckTiming {
-  /** Notes that a command with this ID arrived now. */
-  readonly received: (messageId: unknown) => void;
+  /** Notes that a command with this ID arrived now for this device. */
+  readonly received: (messageId: unknown, endpointId: unknown) => void;
   /**
-   * Notes the answer; returns how long after the command it came when that
-   * is longer than the window, else undefined.
+   * Notes the answer for the device; returns how long after the command it
+   * came, in milliseconds, or undefined for a command it has no record of
+   * (for example one that arrived before Node-RED restarted).
    */
-  readonly lateBy: (messageId: string) => number | undefined;
+  readonly answered: (
+    messageId: string,
+    endpointId: unknown,
+  ) => number | undefined;
 }
+
+/** One entry per command and device. */
+const keyOf = (messageId: string, endpointId: unknown): string =>
+  JSON.stringify([messageId, String(endpointId)]);
 
 export function createAckTiming(clock: Clock, windowMs: number): AckTiming {
   const arrivals = new Map<string, number>();
   return {
-    received(messageId) {
+    received(messageId, endpointId) {
       if (typeof messageId !== 'string') return;
       const now = clock.now();
-      for (const [id, at] of arrivals) {
+      for (const [key, at] of arrivals) {
         if (now - at <= windowMs * KEEP_WINDOWS) break;
-        arrivals.delete(id);
+        arrivals.delete(key);
       }
-      arrivals.set(messageId, now);
+      arrivals.set(keyOf(messageId, endpointId), now);
     },
-    lateBy(messageId) {
-      const at = arrivals.get(messageId);
-      arrivals.delete(messageId);
-      if (at === undefined) return undefined;
-      const elapsed = clock.now() - at;
-      return elapsed > windowMs ? elapsed : undefined;
+    answered(messageId, endpointId) {
+      const key = keyOf(messageId, endpointId);
+      const at = arrivals.get(key);
+      arrivals.delete(key);
+      return at === undefined ? undefined : Math.max(0, clock.now() - at);
     },
   };
 }

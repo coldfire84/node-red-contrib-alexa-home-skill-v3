@@ -16,6 +16,7 @@ import {
   optional,
   stringMap,
   text,
+  wholeNumber,
   type Check,
 } from './schema.js';
 
@@ -30,6 +31,7 @@ const checked = <Value>(problems: readonly string[], value: Value) =>
 
 const UUID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/u;
 const installId = optional(matching(UUID, 'an install ID (a lower-case UUID)'));
+
 const detection = oneOf(['DETECTED', 'NOT_DETECTED']);
 const fraction = numberIn(0, 1);
 const percent = numberIn(0, 100);
@@ -103,7 +105,12 @@ export function validateStateMessage(value: unknown): Checked<unknown> {
 }
 
 const responseShape = object(
-  { messageId: nonEmptyText, success: flag, installId },
+  {
+    messageId: nonEmptyText,
+    success: flag,
+    installId,
+    handledMs: optional(wholeNumber),
+  },
   { closed: true },
 );
 

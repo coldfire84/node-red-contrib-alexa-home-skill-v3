@@ -345,9 +345,9 @@ export const mqttAdapter: ProtocolAdapter = {
 
   readCommand: readCommandMessage,
 
-  encodeAck: (username, ack, installId) => ({
+  encodeAck: (username, ack, installId, handledMs) => ({
     topic: deviceTopic('response', String(username), ack.endpointId),
-    payload: encodeAck(ack, installId),
+    payload: encodeAck(ack, installId, handledMs),
   }),
 
   encodeState: (username, update, installId) => ({
