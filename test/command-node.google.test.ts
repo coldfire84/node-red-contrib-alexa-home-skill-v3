@@ -315,8 +315,10 @@ describe('output message', () => {
       ...OUTPUT_HEAD,
       'params',
       'payload',
+      'assistant',
       'acknowledge',
     ]);
+    expect(output.assistant).toBe('google');
   });
 });
 

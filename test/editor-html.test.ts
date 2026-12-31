@@ -167,6 +167,7 @@ describe('help text', () => {
     'temperatureScale',
     'extraInfo',
     'params',
+    'assistant',
     'name',
     'topic',
     'acknowledge',

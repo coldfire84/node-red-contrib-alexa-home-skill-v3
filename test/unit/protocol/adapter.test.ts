@@ -586,12 +586,19 @@ describe('mqttAdapter.readCommand', () => {
           extraInfo: { room: 'hall' },
           payload: 21,
           temperatureScale: 'CELSIUS',
+          assistant: 'alexa',
         },
       },
     });
     expect(
       reading.kind === 'command' && Object.keys(reading.command.fields),
-    ).toEqual(['command', 'extraInfo', 'payload', 'temperatureScale']);
+    ).toEqual([
+      'command',
+      'extraInfo',
+      'payload',
+      'temperatureScale',
+      'assistant',
+    ]);
   });
 
   it('warns about an unsupported Alexa directive', () => {
@@ -618,12 +625,17 @@ describe('mqttAdapter.readCommand', () => {
       command: {
         messageId: 'r-1',
         endpointId: '43',
-        fields: { command: 'TurnOn', params: { on: true }, payload: 'ON' },
+        fields: {
+          command: 'TurnOn',
+          params: { on: true },
+          payload: 'ON',
+          assistant: 'google',
+        },
       },
     });
     expect(
       reading.kind === 'command' && Object.keys(reading.command.fields),
-    ).toEqual(['command', 'params', 'payload']);
+    ).toEqual(['command', 'params', 'payload', 'assistant']);
   });
 
   it('passes on the params object itself, unchanged', () => {
