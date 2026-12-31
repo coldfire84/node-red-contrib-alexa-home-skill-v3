@@ -72,6 +72,10 @@ describe('checkState', () => {
       'thermostatMode must be one of "AUTO", "COOL", "ECO", "EM_HEAT", "HEAT", "OFF"; got "HEATCOOL".',
     ],
     [
+      { thermostatMode: 'ON' },
+      'thermostatMode must be one of "AUTO", "COOL", "ECO", "EM_HEAT", "HEAT", "OFF"; got "ON". Google sends ON to restore the previous mode. Send the mode the device is in now.',
+    ],
+    [
       { thermostatSetPoint: 150 },
       'thermostatSetPoint must be a number from -100 to 100; got 150.',
     ],

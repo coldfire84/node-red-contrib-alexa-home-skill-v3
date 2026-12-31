@@ -16,6 +16,7 @@ import {
   alexaNode,
   commandNode,
   account,
+  googleExecution,
   credentials,
   helper,
   loadFlow,
@@ -141,6 +142,22 @@ describe('publishing', () => {
     },
     5000,
   );
+
+  it('sends nothing for Google thermostat mode "on" and warns once', async () => {
+    const { client, state } = await setup();
+    const warn = vi.spyOn(state, 'warn');
+    for (let count = 0; count < 2; count += 1) {
+      client.deliver(
+        'command/user/42',
+        googleExecution('ThermostatSetMode', { thermostatMode: 'on' }),
+      );
+    }
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('SetThermostatMode ON is not reported.'),
+    );
+  }, 5000);
 
   it('converts mute "ON"/"OFF" to booleans', async () => {
     const { client, state } = await setup();

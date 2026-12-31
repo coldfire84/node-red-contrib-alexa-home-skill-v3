@@ -224,6 +224,25 @@ describe('Google command output, as 0.4.68 passes it on', () => {
       state: { thermostatMode },
     });
   });
+
+  it.each([['SetThermostatMode'], [['SetThermostatMode']]])(
+    '%j "ON" (Google: restore the previous mode) reports no state',
+    (command) => {
+      expect(commandToState(command, 'ON', { thermostatMode: 'OFF' })).toEqual({
+        kind: 'previous-mode',
+      });
+    },
+  );
+
+  it.each([['on'], ['OFF'], [true]])(
+    'SetThermostatMode %j is not read as the previous mode',
+    (payload) => {
+      expect(commandToState('SetThermostatMode', payload)).toEqual({
+        kind: 'state',
+        state: { thermostatMode: payload },
+      });
+    },
+  );
 });
 
 describe('commandToState: payload details', () => {

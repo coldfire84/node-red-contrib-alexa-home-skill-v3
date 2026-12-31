@@ -19,6 +19,11 @@ export type CommandState =
   | { readonly kind: 'stateless' }
   /** A relative command for a property whose current value is not known. */
   | { readonly kind: 'not-known'; readonly property: string }
+  /**
+   * Google's thermostat mode "on", passed on as SetThermostatMode "ON":
+   * Google sends it to restore the previous mode, which is not known here.
+   */
+  | { readonly kind: 'previous-mode' }
   /** A command the state node does not know. */
   | { readonly kind: 'unknown' }
   /** No command: the flow sends state itself. */
@@ -193,6 +198,11 @@ export function commandToState(
   payload: unknown,
   known: KnownState = {},
 ): CommandState {
+  // "on: Restore the previous mode of the device" (Google's
+  // TemperatureSetting). Alexa has no ON mode, so neither can be told it.
+  if (looseName(command) === 'SetThermostatMode' && payload === 'ON') {
+    return { kind: 'previous-mode' };
+  }
   const rows: ReadonlyMap<unknown, StateRow> = COMMAND_STATES;
   const row = rows.get(looseName(command));
   if (row !== undefined) {

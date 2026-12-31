@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+### Fixed
+
+- "Turn the heating on" from Google no longer makes the state node warn that `"ON"` is not a valid `thermostatMode`. Google sends `on` to restore the previous mode. The command node still passes it on as `SetThermostatMode` with `"ON"`. The state node sends no state for it and warns once that the flow should send the mode the device is in. A flow that sends `thermostatMode: "ON"` itself is told the same.
+
 ## 0.5.0
 
 The nodes are rewritten in TypeScript. Node types, settings and credentials are the same, so flows made with 0.4 keep working after the upgrade.

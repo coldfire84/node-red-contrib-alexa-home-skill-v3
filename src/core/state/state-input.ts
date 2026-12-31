@@ -87,6 +87,12 @@ function applyCommand(message: Message, deps: StateInputDependencies): boolean {
       `${prefix}${String(message.command)} not reported: the device's current ${reading.property} is not known yet. Send the device's state to this node to report it.`,
     );
     return true;
+  } else if (reading.kind === 'previous-mode') {
+    deps.warnOnce(
+      'SetThermostatMode ON',
+      `${prefix}SetThermostatMode ON is not reported. Google sends ON to restore the device's previous mode, and this node does not know which mode that is. Send the mode the device is in now, for example { "thermostatMode": "HEAT" }.`,
+    );
+    return true;
   } else if (reading.kind === 'unknown') {
     deps.warn(
       `${prefix}message object includes unexpected or invalid msg.command, please remove this from payload: ${String(message.command)}`,

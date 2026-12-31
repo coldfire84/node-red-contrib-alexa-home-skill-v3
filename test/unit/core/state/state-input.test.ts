@@ -84,6 +84,22 @@ describe('handleStateInput', () => {
     expect(deps.warn).not.toHaveBeenCalled();
   });
 
+  it('sends nothing for SetThermostatMode ON, warning once', () => {
+    const { deps } = setup({}, { thermostatMode: 'OFF' });
+    const message = () => ({
+      command: 'SetThermostatMode',
+      payload: 'ON',
+      acknowledge: true,
+    });
+    handleStateInput(message(), deps);
+    handleStateInput(message(), deps);
+    const text =
+      'Lamp state node: SetThermostatMode ON is not reported. Google sends ON to restore the device\'s previous mode, and this node does not know which mode that is. Send the mode the device is in now, for example { "thermostatMode": "HEAT" }.';
+    expect(deps.warn).toHaveBeenCalledExactlyOnceWith(text);
+    expect(deps.log).toHaveBeenCalledExactlyOnceWith(text);
+    expect(deps.queue).not.toHaveBeenCalled();
+  });
+
   it('reports a relative command as the new value from the known state', () => {
     const { deps } = setup({}, { brightness: 40 });
     const message = {

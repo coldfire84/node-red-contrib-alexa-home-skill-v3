@@ -274,6 +274,9 @@ volumeDelta          -100 to 100
      property has one (for example <code>percentageDelta</code>) and otherwise nothing. Send the
      device's state once to set it. Commands with no state, such as <code>Play</code>,
      <code>Stop</code>, <code>ChangeChannel</code> or <code>Activate</code>, are ignored.</p>
+  <p>Google sends <code>SetThermostatMode</code> with <code>"ON"</code> to restore the thermostat's
+     previous mode. The node does not know that mode, so it sends nothing and warns once. Send the
+     mode the device is in now, for example <code>{ "thermostatMode": "HEAT" }</code>.</p>
 </script>
 
 <script type="text/javascript">
