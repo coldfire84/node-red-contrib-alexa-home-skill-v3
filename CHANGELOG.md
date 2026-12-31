@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Device from message** on the state node reports the device that each message names in `msg.endpointId`, or in `msg._endpointId` from a command node, so one state node can report many devices. The device must be on the account's device list. If it is not, or the list has not loaded, the state is not sent and the node warns once. The setting is off by default, and state nodes made with earlier versions keep reporting their configured device.
 - Command node messages have `msg.assistant`, `"alexa"` or `"google"`, so a flow can tell which assistant sent the command without looking for `msg.extraInfo` or `msg.params`.
 - "Open the blind a bit more" and "close it 10% more" from Google reach your flow. Google's `OpenCloseRelative` comes as `AdjustRangeValue` with the change in `msg.payload`, for example `5` or `-10`, the same as Alexa's "raise the blind". The state node adds the change to the last `rangeValue` it reported. Before, the command was answered as not supported.
 

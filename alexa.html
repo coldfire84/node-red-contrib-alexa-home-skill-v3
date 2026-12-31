@@ -201,6 +201,12 @@
       <input type="text" id="node-input-conf">
   </div>
   <div class="form-row">
+      <label>&nbsp;</label>
+      <input type="checkbox" id="node-input-deviceFromMessage" style="display: inline-block; width: auto; vertical-align: top;">
+      <label for="node-input-deviceFromMessage" style="width: 70%"> Device from message</label>
+  </div>
+  <div id="node-input-device-rows">
+  <div class="form-row">
       <label for="node-input-device"><i class="fa fa-tag"></i> Device</label>
       <select id="node-input-device">
       </select>
@@ -212,6 +218,7 @@
           <span id="node-input-device-status" role="status" aria-live="polite"></span>
           <button type="button" id="node-input-device-retry" class="red-ui-button red-ui-button-small" style="display: none; margin-left: 4px;">Retry</button>
       </div>
+  </div>
   </div>
   <input type="hidden" id="node-input-name">
   <div class="form-row">
@@ -225,6 +232,8 @@
   <dl class="message-properties">
     <dt>Account</dt><dd>the account node that connects to the service.</dd>
     <dt>Device</dt><dd>the device to report. The list loads when you choose the account.</dd>
+    <dt class="optional">Device from message</dt><dd>when ticked, the node reports the device each
+      message names, instead of one device. Use it to report many devices from one node.</dd>
   </dl>
   <h3>Inputs</h3>
   <p>Two kinds of message:</p>
@@ -237,6 +246,11 @@
     <li><b>Built by your flow</b>, with no <code>msg.command</code>. Set <code>msg.payload.state</code>,
       for example <code>{ "power": "ON", "brightness": 80 }</code>.</li>
   </ul>
+  <dl class="message-properties">
+    <dt class="optional">endpointId <span class="property-type">string</span></dt>
+    <dd>with <i>Device from message</i> ticked, the endpoint ID of the device to report. Without it,
+      the node uses <code>msg._endpointId</code>, which the command node sets.</dd>
+  </dl>
   <p>Properties of <code>msg.payload.state</code>:</p>
   <pre>
 brightness           whole number 0-100
@@ -279,6 +293,9 @@ volumeDelta          -100 to 100
   <p>Google sends <code>SetThermostatMode</code> with <code>"ON"</code> to restore the thermostat's
      previous mode. The node does not know that mode, so it sends nothing and warns once. Send the
      mode the device is in now, for example <code>{ "thermostatMode": "HEAT" }</code>.</p>
+  <p>With <i>Device from message</i> ticked, the device must be on the account's device list. If it
+     is not, or the list has not loaded yet, the state is not sent and the node warns once for that
+     device. Each device keeps its own last state, so a repeat is dropped only for the same device.</p>
 </script>
 
 <script type="text/javascript">
@@ -287,6 +304,8 @@ volumeDelta          -100 to 100
     defaults: {
       conf: { value: "", type: "alexa-smart-home-v3-conf" },
       device: { value: "" },
+      // Not saved by 0.5.0 and earlier: missing means the configured device.
+      deviceFromMessage: { value: false },
       name: {},
       topic: {},
     },
@@ -298,11 +317,23 @@ volumeDelta          -100 to 100
       return this.name || "Alexa Smart Home v3 State";
     },
     oneditsave: function () {
-      window.alexaSmartHomeV3.saveDeviceName(this);
+      if ($("#node-input-deviceFromMessage").is(":checked")) {
+        // The label then names no device: each message names its own.
+        this.name = "";
+        $("#node-input-name").val("");
+      } else {
+        window.alexaSmartHomeV3.saveDeviceName(this);
+      }
     },
     oneditprepare: function () {
       window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-version");
       window.alexaSmartHomeV3.prepareDevicePicker(this);
+      var fromMessage = $("#node-input-deviceFromMessage");
+      var showDevice = function () {
+        $("#node-input-device-rows").toggle(!fromMessage.is(":checked"));
+      };
+      fromMessage.on("change", showDevice);
+      showDevice();
     },
   });
 </script>

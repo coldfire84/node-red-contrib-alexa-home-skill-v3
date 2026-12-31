@@ -68,6 +68,24 @@ describe('editor templates', () => {
     expect(script).toContain(text);
   });
 
+  it('the state node has a Device from message box that hides the device picker', () => {
+    const template = block('template', 'alexa-smart-home-v3-state');
+    expect(template).toMatch(
+      /<input type="checkbox" id="node-input-deviceFromMessage"[^>]*>\s*<label for="node-input-deviceFromMessage"[^>]*> Device from message<\/label>/,
+    );
+    expect(template).toMatch(
+      /<div id="node-input-device-rows">[\s\S]*id="node-input-device"[\s\S]*id="node-input-device-retry"/,
+    );
+    // Flows saved by 0.5.0 and earlier have no value: the configured device.
+    expect(html).toContain('deviceFromMessage: { value: false }');
+    expect(block('help', 'alexa-smart-home-v3-state')).toMatch(
+      /<dt class="optional">Device from message<\/dt>/,
+    );
+    expect(block('help', 'alexa-smart-home-v3-state')).toMatch(
+      /<dt class="optional">endpointId <span class="property-type">string<\/span><\/dt>/,
+    );
+  });
+
   it('closes the Auto Acknowledge label', () => {
     expect(block('template', 'alexa-smart-home-v3')).toMatch(
       /<label for="node-input-acknowledge"[^>]*> Auto Acknowledge<\/label>/,

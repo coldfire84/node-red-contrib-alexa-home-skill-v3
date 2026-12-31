@@ -383,22 +383,31 @@ describe('validation', () => {
   );
 });
 
+/**
+ * Loads the flow once the account has fetched the device list the harness
+ * serves (setDevicesResponse), then fakes the timers.
+ */
+async function loadWithDeviceList(flow: Record<string, unknown>[]) {
+  // No random wait: the account fetches its device list as it starts.
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const client = await loadFlow([account(), ...flow]);
+  // The account node fetches the device list when it starts.
+  await vi.waitFor(() => {
+    expect(httpsCalls).toHaveLength(1);
+  });
+  await tick();
+  const state = helper.getNode('state');
+  const warn = vi.spyOn(state, 'warn');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  return { client, state, warn };
+}
+
 describe('properties the device does not support', () => {
   it('warns once per property and still sends the state as it was', async () => {
-    // No random wait: the account fetches its device list as it starts.
-    vi.spyOn(Math, 'random').mockReturnValue(0);
     setDevicesResponse(200, [
       discoveryEndpoint(DEVICE, 'Lamp', ['PowerController']),
     ]);
-    const client = await loadFlow([account(), stateNode()]);
-    // The account node fetches the device list when it starts.
-    await vi.waitFor(() => {
-      expect(httpsCalls).toHaveLength(1);
-    });
-    await tick();
-    const state = helper.getNode('state');
-    const warn = vi.spyOn(state, 'warn');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { client, state, warn } = await loadWithDeviceList([stateNode()]);
     state.receive({ payload: { state: { power: 'ON', brightness: 40 } } });
     await settle();
     state.receive({ payload: { state: { power: 'OFF', brightness: 50 } } });
@@ -467,6 +476,166 @@ describe('properties the device does not support', () => {
     await settle();
     expect(statePublishes(client)).toHaveLength(1);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('device from message', () => {
+  const LIST = [
+    discoveryEndpoint(DEVICE, 'Kitchen Light', ['PowerController']),
+    discoveryEndpoint('43', 'Hall Lamp', ['PowerController']),
+  ];
+
+  async function setupFromMessage(
+    flow: Record<string, unknown>[] = [stateNode({ deviceFromMessage: true })],
+    { status = 200, body }: { status?: number; body?: unknown } = {},
+  ) {
+    setDevicesResponse(status, body ?? LIST);
+    return loadWithDeviceList(flow);
+  }
+
+  const reports = (client: FakeMqttClient) =>
+    statePublishes(client).map(({ topic, message }) => ({
+      topic,
+      payload: (message as { payload: unknown }).payload,
+    }));
+
+  it('reports the device named in msg.endpointId', async () => {
+    const { client, state, warn } = await setupFromMessage();
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    await settle();
+    expect(reports(client)).toEqual([
+      { topic: 'state/user/43', payload: { state: { power: 'ON' } } },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('reads the endpoint ID as the service does: 43, "043" and "43" are one device', async () => {
+    const { client, state } = await setupFromMessage();
+    state.receive({ endpointId: 43, payload: { state: { power: 'ON' } } });
+    await settle();
+    state.receive({ endpointId: '043', payload: { state: { power: 'OFF' } } });
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/43',
+      'state/user/43',
+    ]);
+  });
+
+  it('takes the device from a command node (msg._endpointId)', async () => {
+    const { client } = await setupFromMessage([
+      commandNode({ wires: [['state']] }),
+      stateNode({ deviceFromMessage: true }),
+    ]);
+    client.deliver(
+      `command/user/${DEVICE}`,
+      googleExecution('OnOff', { on: true }),
+    );
+    await settle();
+    expect(reports(client)).toEqual([
+      { topic: 'state/user/42', payload: { state: { power: 'ON' } } },
+    ]);
+  });
+
+  it('prefers msg.endpointId to msg._endpointId', async () => {
+    const { client, state } = await setupFromMessage();
+    state.receive({
+      endpointId: '43',
+      _endpointId: DEVICE,
+      payload: { state: { power: 'ON' } },
+    });
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/43',
+    ]);
+  });
+
+  it('refuses a device that is not on the list, warning once', async () => {
+    const { client, state, warn } = await setupFromMessage();
+    state.receive({ endpointId: '99', payload: { state: { power: 'ON' } } });
+    state.receive({ endpointId: '99', payload: { state: { power: 'OFF' } } });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "State node: device 99 is not on this account's device list, so its state is not sent. Check msg.endpointId, or add the device on the service website and press Refresh device list.",
+    );
+  });
+
+  it('refuses a message with no device, warning once', async () => {
+    const { client, state, warn } = await setupFromMessage();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    state.receive({
+      endpointId: { id: 1 },
+      payload: { state: { power: 'ON' } },
+    });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'State node: the message has no msg.endpointId or msg._endpointId, so no state is sent. Set msg.endpointId to the endpoint ID of a device on this account.',
+    );
+  });
+
+  it('sends nothing while the device list has not loaded, warning once', async () => {
+    const { client, state, warn } = await setupFromMessage(undefined, {
+      status: 500,
+      body: {},
+    });
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    state.receive({ endpointId: '43', payload: { state: { power: 'OFF' } } });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "State node: the account's device list has not loaded yet, so state for device 43 is not sent. It is sent once the list has loaded.",
+    );
+  });
+
+  it('drops a repeat only for the same device', async () => {
+    const { client, state } = await setupFromMessage();
+    const on = (endpointId: string) => ({
+      endpointId,
+      payload: { state: { power: 'ON' } },
+    });
+    state.receive(on(DEVICE));
+    await settle();
+    state.receive(on('43'));
+    await settle();
+    state.receive(on(DEVICE));
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/42',
+      'state/user/43',
+    ]);
+  });
+
+  it("names the device from the list in the node's warnings", async () => {
+    const { state, warn } = await setupFromMessage();
+    state.receive({ endpointId: '43', payload: { state: { brightness: 40 } } });
+    await settle();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'Hall Lamp state node: brightness is sent, but Alexa and Google are not told about it: the device has PowerController, and brightness needs BrightnessController. Add the capability to the device, or stop sending brightness.',
+    );
+  });
+
+  it('sends the known state of each device it reported again after a reconnect', async () => {
+    const { client, state } = await setupFromMessage();
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    await settle();
+    client.emit('offline');
+    client.connected = false;
+    client.simulateConnect();
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+    expect(reports(client)).toEqual([
+      { topic: 'state/user/43', payload: { state: { power: 'ON' } } },
+      { topic: 'state/user/43', payload: { state: { power: 'ON' } } },
+    ]);
+  });
+
+  it('is off by default: the configured device is reported whatever the message names', async () => {
+    const { client, state } = await setupFromMessage([stateNode()]);
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/42',
+    ]);
   });
 });
 
