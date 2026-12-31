@@ -366,6 +366,24 @@
     retry.on('click', refresh);
   }
 
+  /**
+   * Shows "Add-in version <version>" in the element with this ID, at the bottom of
+   * an edit dialog. The version is the one Node-RED's node registry has for
+   * the node's type, as the palette manager shows it. When the editor does
+   * not have one, the line stays hidden.
+   */
+  function showVersion(type: string, elementId: string): void {
+    const nodeSet = RED.nodes.registry?.getNodeSetForType?.(type);
+    const version = nodeSet?.version;
+    if (typeof version !== 'string' || version === '') return;
+    const line = $(`#${elementId}`).text(`Add-in version ${version}`);
+    // The package name and version on hover, as the palette manager names it.
+    if (typeof nodeSet?.module === 'string' && nodeSet.module !== '') {
+      line.attr('title', `${nodeSet.module} ${version}`);
+    }
+    line.show();
+  }
+
   /** The name to save: the selected device's, else the saved one. */
   function saveDeviceName(node: DeviceNode): void {
     const selected = $('#node-input-device option:selected');
@@ -379,5 +397,6 @@
     prepareAccountCheck,
     prepareDevicePicker,
     saveDeviceName,
+    showVersion,
   };
 })();

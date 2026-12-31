@@ -41,6 +41,9 @@
          <label style="width:130px">&nbsp;</label>
          <span id="node-config-check-result" role="status" aria-live="polite" style="display: inline-block; width: 70%; vertical-align: top;"></span>
      </div>
+     <div class="form-row">
+         <span id="alexa-smart-home-v3-conf-version" style="display: none; color: var(--red-ui-secondary-text-color, #999); font-size: 0.85em;"></span>
+     </div>
 </script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3-conf">
@@ -79,6 +82,7 @@
       return this.username;
     },
     oneditprepare: function () {
+      window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-conf-version");
       window.alexaSmartHomeV3.prepareAccountCheck(this.id);
     },
   });
@@ -114,6 +118,9 @@
          <input type="text" id="node-input-topic">
      </div>
      <input type="hidden" id="node-input-name">
+     <div class="form-row">
+         <span id="alexa-smart-home-v3-version" style="display: none; color: var(--red-ui-secondary-text-color, #999); font-size: 0.85em;"></span>
+     </div>
 </script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3">
@@ -178,6 +185,7 @@
       if (typeof this.acknowledge === "undefined") {
         $("#node-input-acknowledge").prop("checked", true);
       }
+      window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-version");
       window.alexaSmartHomeV3.prepareDevicePicker(this);
     },
   });
@@ -204,6 +212,9 @@
       </div>
   </div>
   <input type="hidden" id="node-input-name">
+  <div class="form-row">
+      <span id="alexa-smart-home-v3-version" style="display: none; color: var(--red-ui-secondary-text-color, #999); font-size: 0.85em;"></span>
+  </div>
 </script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3-state">
@@ -285,6 +296,7 @@ volumeDelta          -100 to 100
       window.alexaSmartHomeV3.saveDeviceName(this);
     },
     oneditprepare: function () {
+      window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-version");
       window.alexaSmartHomeV3.prepareDevicePicker(this);
     },
   });
@@ -292,10 +304,11 @@ volumeDelta          -100 to 100
 
 <!-- ############################################################################################## -->
 
-<script
-  type="text/x-red"
-  data-template-name="alexa-smart-home-v3-resp"
-></script>
+<script type="text/x-red" data-template-name="alexa-smart-home-v3-resp">
+  <div class="form-row">
+      <span id="alexa-smart-home-v3-version" style="display: none; color: var(--red-ui-secondary-text-color, #999); font-size: 0.85em;"></span>
+  </div>
+</script>
 
 <script type="text/x-red" data-help-name="alexa-smart-home-v3-resp">
   <p>Tells Alexa or Google whether a command succeeded. Use it when <i>Auto Acknowledge</i> is
@@ -321,6 +334,9 @@ volumeDelta          -100 to 100
     icon: "alexa.png",
     label: function () {
       return this.name || "Alexa Smart Home v3 Response";
+    },
+    oneditprepare: function () {
+      window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-version");
     },
   });
 </script>

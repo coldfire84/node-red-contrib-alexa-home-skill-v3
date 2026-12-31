@@ -185,3 +185,31 @@ describe('help text', () => {
     expect(help).not.toContain('Failure to include msg.acknowledge');
   });
 });
+
+describe('the add-in version line', () => {
+  const VERSION_LINE =
+    /<span id="([\w-]+)" style="display: none; color: var\(--red-ui-secondary-text-color, #999\); font-size: 0\.85em;"><\/span>\s*<\/div>\s*$/;
+
+  it.each([
+    ['alexa-smart-home-v3-conf', 'alexa-smart-home-v3-conf-version'],
+    ['alexa-smart-home-v3', 'alexa-smart-home-v3-version'],
+    ['alexa-smart-home-v3-state', 'alexa-smart-home-v3-version'],
+    ['alexa-smart-home-v3-resp', 'alexa-smart-home-v3-version'],
+  ])(
+    '%s: a hidden, muted line at the bottom of the dialog, filled when it opens',
+    (type, id) => {
+      expect(VERSION_LINE.exec(block('template', type))?.[1]).toBe(id);
+      const registration = html.slice(
+        html.indexOf(`RED.nodes.registerType("${type}"`),
+        html.indexOf(
+          '</script>',
+          html.indexOf(`RED.nodes.registerType("${type}"`),
+        ),
+      );
+      const prepare = registration.slice(registration.indexOf('oneditprepare'));
+      expect(prepare).toContain(
+        `window.alexaSmartHomeV3.showVersion(this.type, "${id}");`,
+      );
+    },
+  );
+});
