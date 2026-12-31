@@ -793,6 +793,71 @@ describe('device from message', () => {
     ]);
   });
 
+  it.each([
+    [
+      '0.4.x',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        z: 'tab',
+        conf: 'conf',
+        device: DEVICE,
+        name: 'Kitchen',
+        x: 400,
+        y: 100,
+        wires: [],
+      },
+    ],
+    [
+      '0.4.x, device saved as a number',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        conf: 'conf',
+        device: Number(DEVICE),
+        name: 'Kitchen',
+        wires: [],
+      },
+    ],
+    [
+      '0.5.0',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        conf: 'conf',
+        device: DEVICE,
+        name: '',
+        wires: [],
+      },
+    ],
+    [
+      '0.5.1, setting off',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        conf: 'conf',
+        device: DEVICE,
+        deviceFromMessage: false,
+        name: '',
+        wires: [],
+      },
+    ],
+  ])(
+    'a state node saved by %s reports its configured device, not the one the message names',
+    async (_version, saved) => {
+      const { client, state } = await setupFromMessage([saved]);
+      state.receive({
+        endpointId: '43',
+        _endpointId: '43',
+        payload: { state: { power: 'ON' } },
+      });
+      await settle();
+      expect(reports(client).map(({ topic }) => topic)).toEqual([
+        'state/user/42',
+      ]);
+    },
+  );
+
   it('is off by default: the configured device is reported whatever the message names', async () => {
     const { client, state } = await setupFromMessage([stateNode()]);
     state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
