@@ -29,6 +29,11 @@ export interface SessionMember {
   readonly command?: (reading: CommandReading) => void;
   /** Where an error handling this node's command is reported. */
   readonly reportError?: (error: Error) => void;
+  /**
+   * False when the node knows its device has left the account's device
+   * list: its known state is then not sent again after a reconnect.
+   */
+  readonly isListed?: () => boolean;
 }
 
 export interface AccountSession

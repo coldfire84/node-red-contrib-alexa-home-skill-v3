@@ -699,6 +699,66 @@ describe('device from message', () => {
     ]);
   });
 
+  /** The service announces a new device list (revision), which is fetched. */
+  async function changeList(
+    client: FakeMqttClient,
+    body: unknown,
+    revision: number,
+  ): Promise<void> {
+    setDevicesResponse(200, body);
+    const before = httpsCalls.length;
+    client.deliver('notification/user/system/devices', {
+      schema: 1,
+      type: 'devices.changed',
+      revision,
+      time: '2026-12-31T00:00:00.000Z',
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => {
+      expect(httpsCalls.length).toBeGreaterThan(before);
+    });
+    await vi.advanceTimersByTimeAsync(100);
+  }
+
+  async function reconnect(client: FakeMqttClient): Promise<void> {
+    client.emit('offline');
+    client.connected = false;
+    client.simulateConnect();
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+  }
+
+  /** Device 43 is reported, then the list changes to device 42 only. */
+  async function reportThenRemove() {
+    const flow = await setupFromMessage();
+    flow.state.receive({
+      endpointId: '43',
+      payload: { state: { power: 'ON' } },
+    });
+    await settle();
+    await changeList(flow.client, [LIST[0]], 1);
+    return flow;
+  }
+
+  it('does not send a device again after a reconnect once it has left the device list', async () => {
+    const { client } = await reportThenRemove();
+    const before = reports(client).length;
+    await reconnect(client);
+    expect(reports(client).slice(before)).toEqual([]);
+  });
+
+  it('drops a device that left the list at the next message: back on the list, it has no old state to send', async () => {
+    const { client, state } = await reportThenRemove();
+    // The next message drops device 43's registration and known state.
+    state.receive({ endpointId: DEVICE, payload: { state: { power: 'OFF' } } });
+    await settle();
+    await changeList(client, LIST, 2);
+    const before = reports(client).length;
+    await reconnect(client);
+    expect(reports(client).slice(before)).toEqual([
+      { topic: 'state/user/42', payload: { state: { power: 'OFF' } } },
+    ]);
+  });
+
   it('is off by default: the configured device is reported whatever the message names', async () => {
     const { client, state } = await setupFromMessage([stateNode()]);
     state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });

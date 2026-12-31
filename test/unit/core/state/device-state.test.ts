@@ -13,6 +13,15 @@ describe('createDeviceStates', () => {
     expect(createDeviceStates().deviceState('42')).toBeUndefined();
   });
 
+  it('forgets a device, and only that device', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { power: 'ON' }, T0);
+    states.recordState('43', { power: 'OFF' }, T0);
+    states.forgetState('42');
+    expect(states.deviceState('42')).toBeUndefined();
+    expect(states.deviceState('43')?.power?.value).toBe('OFF');
+  });
+
   it('keeps each property with the time it was sampled', () => {
     const states = createDeviceStates();
     states.recordState('42', { power: 'ON', brightness: 40 }, T0);

@@ -210,7 +210,9 @@ function refusal(
  * with the session under its own ID, so its known state is sent again
  * after a reconnect, as for a configured state node. A message naming no
  * device, or one not on the list, is not reported, with one warning.
- * Only listed devices are kept, so the map is no larger than the list.
+ * Only listed devices are kept, so the map is no larger than the list: a
+ * device that has left the list is not sent again after a reconnect, and
+ * is dropped (its registration and known state) at the next message.
  */
 function messageRouting({
   node,
@@ -226,9 +228,23 @@ function messageRouting({
   const inputs = new Map<string, DeviceInput>();
   const warn = refusalWarnings(node);
   const memberId = (endpointId: string): string => `${node.id}/${endpointId}`;
+  /** False once the loaded list no longer has the device. */
+  const isListed = (endpointId: string): boolean =>
+    messageDevice({ endpointId }, deviceList()).kind !== 'not-listed';
+
+  /** Drops the devices that have left the list. */
+  function prune(): void {
+    for (const endpointId of [...inputs.keys()]) {
+      if (isListed(endpointId)) continue;
+      inputs.delete(endpointId);
+      account?.session.deregister(memberId(endpointId));
+      account?.session.forgetState(endpointId);
+    }
+  }
 
   return {
     inputFor(message: NodeMessage): DeviceInput | undefined {
+      prune();
       const found = messageDevice(message, deviceList());
       const refused = refusal(found);
       if (refused !== undefined || found.kind !== 'device') {
@@ -244,6 +260,7 @@ function messageRouting({
           id: memberId(endpointId),
           device: endpointId,
           status,
+          isListed: () => isListed(endpointId),
         });
       }
       return input;
