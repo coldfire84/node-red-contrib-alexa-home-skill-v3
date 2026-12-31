@@ -384,6 +384,37 @@ it.each([
   }
 });
 
+it('reports a TLS read timeout and reconnects, without an uncaught error (#24)', async () => {
+  const certificate = await testCertificate();
+  const proxy = await startProxy(broker.port, certificate);
+  try {
+    const events = recorder();
+    let client: MqttClient | undefined;
+    const connected = events.next('connect');
+    const opened = open(proxy.port, 'tls', events, {
+      extra: { ca: certificate.cert },
+      onClient: (created) => {
+        client = created;
+      },
+    });
+    await connected;
+    const reconnected = events
+      .next('offline')
+      .then(() => events.next('connect'));
+    // The error from the issue: the TLS socket's read times out.
+    const timeout = Object.assign(new Error('read ETIMEDOUT'), {
+      code: 'ETIMEDOUT',
+      syscall: 'read',
+    });
+    (client as unknown as { readonly stream: Socket }).stream.destroy(timeout);
+    await reconnected;
+    expect(events.errors.join('\n')).toMatch(/ETIMEDOUT/u);
+    expect(opened.connected).toBe(true);
+  } finally {
+    await proxy.close();
+  }
+});
+
 /** The waits between consecutive reconnect attempts, in ms. */
 const gaps = (attempts: readonly number[]): number[] =>
   attempts.slice(1).map((time, index) => time - (attempts[index] ?? time));
