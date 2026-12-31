@@ -6,7 +6,10 @@
  *
  * Relative commands (AdjustBrightness, IncreaseColorTemperature, …) report
  * the new absolute value, worked out from the device's known state and kept
- * within the property's range. When the current value is not known, those
+ * within the property's range. A range device's rangeValue is kept within
+ * the device's own range only when the device list gives one; without it
+ * the change is added as it is, as before. When the current value is not
+ * known, those
  * that have a change property (percentageDelta, …) report the change as
  * before, and the others report nothing.
  */
@@ -19,6 +22,11 @@ export type CommandState =
   | { readonly kind: 'stateless' }
   /** A relative command for a property whose current value is not known. */
   | { readonly kind: 'not-known'; readonly property: string }
+  /**
+   * Google's thermostat mode "on", passed on as SetThermostatMode "ON":
+   * Google sends it to restore the previous mode, which is not known here.
+   */
+  | { readonly kind: 'previous-mode' }
   /** A command the state node does not know. */
   | { readonly kind: 'unknown' }
   /** No command: the flow sends state itself. */
@@ -30,6 +38,7 @@ export type KnownState = Readonly<Record<string, unknown>>;
 type StateRow = (
   payload: unknown,
   known: KnownState,
+  range: RangeLimits | undefined,
 ) => StateProperties | { readonly notKnown: string };
 
 const as =
@@ -64,7 +73,32 @@ interface Bounds {
 const PERCENT: Bounds = { min: 0, max: 100, isWhole: true };
 const KELVIN: Bounds = { min: 1000, max: 10_000, isWhole: true };
 const SETPOINT: Bounds = { min: -100, max: 100, isWhole: false };
-const ANY: Bounds = { min: -Infinity, max: Infinity, isWhole: false };
+/**
+ * A range device's rangeValue: within the device's own range when the
+ * device list gives a valid one (finite numbers, min not above max), else
+ * not limited, since the device may use any range (a negative one, or one
+ * above 100, set up before ranges were checked).
+ */
+function rangeBounds(range: RangeLimits | undefined): Bounds {
+  const isValid =
+    range !== undefined &&
+    Number.isFinite(range.min) &&
+    Number.isFinite(range.max) &&
+    range.min <= range.max;
+  return isValid
+    ? { min: range.min, max: range.max, isWhole: false }
+    : {
+        min: Number.NEGATIVE_INFINITY,
+        max: Number.POSITIVE_INFINITY,
+        isWhole: false,
+      };
+}
+
+/** A range device's own limits, as its device list entry gives them. */
+export interface RangeLimits {
+  readonly min: number;
+  readonly max: number;
+}
 
 /** The step for Increase/DecreaseColorTemperature, as the service uses. */
 const KELVIN_STEP = 500;
@@ -81,13 +115,14 @@ function within(value: number, { min, max, isWhole }: Bounds): number {
 const relative =
   (
     property: string,
-    bounds: Bounds,
+    fixed: Bounds | ((range: RangeLimits | undefined) => Bounds),
     change: { readonly by?: number; readonly fallback?: string } = {},
   ): StateRow =>
-  (payload, known) => {
+  (payload, known, range) => {
     const current = known[property];
     const delta = change.by ?? payload;
     if (typeof current === 'number' && typeof delta === 'number') {
+      const bounds = typeof fixed === 'function' ? fixed(range) : fixed;
       return { [property]: within(current + delta, bounds) };
     }
     return change.fallback === undefined
@@ -111,7 +146,9 @@ const COMMAND_STATES: ReadonlyMap<string, StateRow> = new Map<string, StateRow>(
     ['AdjustVolume', relative('volume', PERCENT, { fallback: 'volumeDelta' })],
     [
       'AdjustRangeValue',
-      relative('rangeValue', ANY, { fallback: 'rangeValueDelta' }),
+      relative('rangeValue', rangeBounds, {
+        fallback: 'rangeValueDelta',
+      }),
     ],
     [
       'DecreaseColorTemperature',
@@ -192,11 +229,17 @@ export function commandToState(
   command: unknown,
   payload: unknown,
   known: KnownState = {},
+  range?: RangeLimits,
 ): CommandState {
+  // "on: Restore the previous mode of the device" (Google's
+  // TemperatureSetting). Alexa has no ON mode, so neither can be told it.
+  if (looseName(command) === 'SetThermostatMode' && payload === 'ON') {
+    return { kind: 'previous-mode' };
+  }
   const rows: ReadonlyMap<unknown, StateRow> = COMMAND_STATES;
   const row = rows.get(looseName(command));
   if (row !== undefined) {
-    const state = row(payload, known);
+    const state = row(payload, known, range);
     return 'notKnown' in state
       ? { kind: 'not-known', property: String(state.notKnown) }
       : { kind: 'state', state };

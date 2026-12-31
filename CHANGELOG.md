@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5.1
+
+### Added
+
+- **Device from message** on the state node reports the device that each message names in `msg.endpointId`, or in `msg._endpointId` from a command node, so one state node can report many devices. The device must be on the account's device list. If it is not, or the list has not loaded, the state is not sent and the node warns once. The setting is off by default, and state nodes made with earlier versions keep reporting their configured device.
+- Command node messages have `msg.assistant`, `"alexa"` or `"google"`, so a flow can tell which assistant sent the command without looking for `msg.extraInfo` or `msg.params`.
+- "Open the blind a bit more" and "close it 10% more" from Google reach your flow. Google's `OpenCloseRelative` comes as `AdjustRangeValue` with the change in `msg.payload`, for example `5` or `-10`, the same as Alexa's "raise the blind". The state node adds the change to the last `rangeValue` it reported. Before, the command was answered as not supported.
+
+### Fixed
+
+- After a relative range command, such as Alexa's "raise the blind" or Google's "open the blind a bit more", the state node keeps the new `rangeValue` within the device's range: 0 to 100 for a blind, 0 to 10 for a fan's speed. Before, a blind could be reported at 110 or -5. While the device list has not loaded, or gives the device no valid range, the change is added as before, with no limit.
+- "Turn the heating on" from Google no longer makes the state node warn that `"ON"` is not a valid `thermostatMode`. Google sends `on` to restore the previous mode. The command node still passes it on as `SetThermostatMode` with `"ON"`. The state node sends no state for it and warns once that the flow should send the mode the device is in. A flow that sends `thermostatMode: "ON"` itself is told the same.
+
 ## 0.5.0
 
 The nodes are rewritten in TypeScript. Node types, settings and credentials are the same, so flows made with 0.4 keep working after the upgrade.

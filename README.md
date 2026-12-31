@@ -6,6 +6,12 @@ You set up your devices on the hosted service at [red.cb-net.co.uk](https://red.
 
 The service is free to use.
 
+## New in 0.5.1
+
+- **One state node for many devices.** Tick **Device from message** and the state node reports the device named in `msg.endpointId`.
+- **`msg.assistant`** on each command says whether it came from `"alexa"` or `"google"`.
+- **"Open the blind a bit more"** from Google reaches your flow as `AdjustRangeValue`, and the state node keeps the position within the device's range.
+
 ## New in 0.5
 
 - **Check account.** The account dialog can test your username and password before you deploy.
@@ -45,8 +51,8 @@ npm install node-red-contrib-alexa-smart-home
 
 ## Nodes
 
-- **alexa-smart-home-v3** (command): sends a message into your flow for each command for its device. `msg.command` is the command and `msg.payload` its value.
-- **alexa-smart-home-v3-state** (state): sends a device's state to the service. Give it `msg.payload.state`, or wire it to a command node's output.
+- **alexa-smart-home-v3** (command): sends a message into your flow for each command for its device. `msg.command` is the command, `msg.payload` its value and `msg.assistant` the assistant that sent it, `"alexa"` or `"google"`.
+- **alexa-smart-home-v3-state** (state): sends a device's state to the service. Give it `msg.payload.state`, or wire it to a command node's output. With **Device from message** ticked, it reports the device named in `msg.endpointId` (or `msg._endpointId` from a command node), so one node can report many devices.
 - **alexa-smart-home-v3-resp** (response): tells Alexa or Google whether a command worked. Use it when a command node has **Auto Acknowledge** turned off, and answer within 1 second.
 
 Each node's help in the editor lists every property.

@@ -245,8 +245,10 @@ describe('output message', () => {
       'extraInfo',
       'payload',
       'temperatureScale',
+      'assistant',
       'acknowledge',
     ]);
+    expect(output.assistant).toBe('alexa');
   });
 });
 

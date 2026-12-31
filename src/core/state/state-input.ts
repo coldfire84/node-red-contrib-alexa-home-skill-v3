@@ -6,7 +6,11 @@
  * Mutates the message the way the original did (payload, acknowledge, mute).
  */
 import { unsupportedProperties } from './capabilities.js';
-import { commandToState, type KnownState } from './command-to-state.js';
+import {
+  commandToState,
+  type KnownState,
+  type RangeLimits,
+} from './command-to-state.js';
 import { DELTA_PROPERTIES } from './device-state.js';
 import { checkState, unknownPropertyHint } from './validate.js';
 
@@ -53,6 +57,8 @@ export interface StateInputDependencies {
   readonly warnOnce: (property: string, message: string) => void;
   /** The device's capabilities, or undefined while they are not known. */
   readonly capabilities: () => readonly string[] | undefined;
+  /** A range device's limits, or undefined while they are not known. */
+  readonly range?: () => RangeLimits | undefined;
   readonly newId: () => string;
   /** Queues a valid, acknowledged update. */
   readonly queue: (update: {
@@ -74,6 +80,7 @@ function applyCommand(message: Message, deps: StateInputDependencies): boolean {
     message.command,
     message.payload,
     deps.known(),
+    deps.range?.(),
   );
   if (reading.kind === 'state') {
     message.payload = { state: reading.state };
@@ -85,6 +92,12 @@ function applyCommand(message: Message, deps: StateInputDependencies): boolean {
   } else if (reading.kind === 'not-known') {
     deps.log(
       `${prefix}${String(message.command)} not reported: the device's current ${reading.property} is not known yet. Send the device's state to this node to report it.`,
+    );
+    return true;
+  } else if (reading.kind === 'previous-mode') {
+    deps.warnOnce(
+      'SetThermostatMode ON',
+      `${prefix}SetThermostatMode ON is not reported. Google sends ON to restore the device's previous mode, and this node does not know which mode that is. Send the mode the device is in now, for example { "thermostatMode": "HEAT" }.`,
     );
     return true;
   } else if (reading.kind === 'unknown') {

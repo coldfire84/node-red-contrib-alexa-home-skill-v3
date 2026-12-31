@@ -58,9 +58,16 @@ export function createMembers() {
      * no other value is ever routed to.
      */
     devices: (): string[] => listable(routes.keys()),
-    /** The devices with any node here (command or state), sorted. */
+    /**
+     * The devices with any node here (command or state), sorted, leaving
+     * out those whose node says they have left the device list.
+     */
     allDevices: (): string[] =>
-      listable([...members.values()].map((member) => member.device)),
+      listable(
+        [...members.values()]
+          .filter((member) => member.isListed?.() !== false)
+          .map((member) => member.device),
+      ),
   };
 }
 

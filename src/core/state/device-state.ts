@@ -29,6 +29,8 @@ export interface DeviceStates {
   ) => void;
   /** The device's known state; undefined when nothing was reported. */
   readonly deviceState: (endpointId: string) => DeviceState | undefined;
+  /** Drops what is known about a device (it left the account). */
+  readonly forgetState: (endpointId: string) => void;
 }
 
 /** Changes to a value rather than values: never part of a device's state. */
@@ -59,6 +61,9 @@ export function createDeviceStates(): DeviceStates {
     deviceState(endpointId) {
       const known = devices.get(endpointId);
       return known && { ...known };
+    },
+    forgetState(endpointId) {
+      devices.delete(endpointId);
     },
   };
 }

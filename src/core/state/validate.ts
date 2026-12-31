@@ -96,6 +96,13 @@ const OTHER_NAMES: Readonly<Record<string, string>> = {
 
 const COLOUR = ['colorHue', 'colorSaturation', 'colorBrightness'] as const;
 
+/**
+ * Said after the problem when a flow reports thermostatMode "ON": the
+ * command node passes on Google's "on" (restore the previous mode) as ON.
+ */
+const MODE_ON_HINT =
+  'Google sends ON to restore the previous mode. Send the mode the device is in now.';
+
 export interface StateCheck {
   /** Why the state cannot be sent; empty when it can. */
   readonly problems: readonly string[];
@@ -166,8 +173,10 @@ export function checkState(state: State): StateCheck {
       continue;
     }
     const wanted = expected(rule, value);
-    if (wanted)
-      problems.push(`${name} must be ${wanted}; got ${shown(value)}.`);
+    if (wanted === undefined) continue;
+    const hint =
+      name === 'thermostatMode' && value === 'ON' ? ` ${MODE_ON_HINT}` : '';
+    problems.push(`${name} must be ${wanted}; got ${shown(value)}.${hint}`);
   }
   problems.push(...colourProblems(state));
   if (Object.keys(state).length === unknown.length) {

@@ -43,6 +43,10 @@ describe('commandToState', () => {
       ['AdjustVolume', 5, { volume: 30 }, { volume: 35 }],
       ['AdjustVolume', -50, { volume: 30 }, { volume: 0 }],
       ['AdjustRangeValue', 2, { rangeValue: 3 }, { rangeValue: 5 }],
+      ['AdjustRangeValue', -0.5, { rangeValue: 3 }, { rangeValue: 2.5 }],
+      // Without the device's range, the change is added as it is
+      ['AdjustRangeValue', 20, { rangeValue: 90 }, { rangeValue: 110 }],
+      ['AdjustRangeValue', -10, { rangeValue: 5 }, { rangeValue: -5 }],
       ['AdjustRangeValue', -0.5, { rangeValue: -3 }, { rangeValue: -3.5 }],
       [
         'AdjustTargetTemperature',
@@ -223,6 +227,78 @@ describe('Google command output, as 0.4.68 passes it on', () => {
       kind: 'state',
       state: { thermostatMode },
     });
+  });
+
+  it.each([['SetThermostatMode'], [['SetThermostatMode']]])(
+    '%j "ON" (Google: restore the previous mode) reports no state',
+    (command) => {
+      expect(commandToState(command, 'ON', { thermostatMode: 'OFF' })).toEqual({
+        kind: 'previous-mode',
+      });
+    },
+  );
+
+  it.each([['on'], ['OFF'], [true]])(
+    'SetThermostatMode %j is not read as the previous mode',
+    (payload) => {
+      expect(commandToState('SetThermostatMode', payload)).toEqual({
+        kind: 'state',
+        state: { thermostatMode: payload },
+      });
+    },
+  );
+});
+
+describe('commandToState: AdjustRangeValue within the device range', () => {
+  it.each([
+    [3, 9, { min: 0, max: 10 }, 10],
+    [-3, 2, { min: 0, max: 10 }, 0],
+    [2, 5, { min: 0, max: 10 }, 7],
+    [20, 95, { min: 0, max: 100 }, 100],
+    [-20, 5, { min: 0, max: 100 }, 0],
+    // Negative and fractional limits
+    [-5, -8, { min: -10, max: 10 }, -10],
+    [4, 8, { min: -10, max: 10 }, 10],
+    [1, 2, { min: 0.5, max: 2.5 }, 2.5],
+    [-2, 1, { min: 0.5, max: 2.5 }, 0.5],
+    [0.25, 1, { min: 0.5, max: 2.5 }, 1.25],
+    // No verified range: the change as it is
+    [3, 9, undefined, 12],
+    [20, 95, undefined, 115],
+    [-0.5, -3, undefined, -3.5],
+    [3, 9, { min: '0', max: '10' }, 12],
+    [3, 9, { min: 0 }, 12],
+    [3, 9, { max: 10 }, 12],
+    [3, 9, { min: Number.NaN, max: 10 }, 12],
+    [3, 9, { min: 0, max: Number.POSITIVE_INFINITY }, 12],
+    [3, 9, { min: 10, max: 0 }, 12],
+  ])(
+    'a change of %d from %d within %j is %d',
+    (change, current, range, rangeValue) => {
+      expect(
+        commandToState(
+          'AdjustRangeValue',
+          change,
+          { rangeValue: current },
+          // Malformed limits too, as a list could give them
+          range as unknown as Parameters<typeof commandToState>[3],
+        ),
+      ).toStrictEqual({ kind: 'state', state: { rangeValue } });
+    },
+  );
+
+  it('the range does not change other relative commands', () => {
+    expect(
+      commandToState(
+        'AdjustBrightness',
+        50,
+        { brightness: 40 },
+        {
+          min: 0,
+          max: 10,
+        },
+      ),
+    ).toStrictEqual({ kind: 'state', state: { brightness: 90 } });
   });
 });
 

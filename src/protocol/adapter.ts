@@ -216,7 +216,10 @@ function readAlexaDirective(
   if (!mapped) return { kind: 'unsupported', warning: alexaUnsupported(name) };
   return {
     kind: 'command',
-    command: { ...base, fields: { ...details, ...mapped } },
+    command: {
+      ...base,
+      fields: { ...details, ...mapped, assistant: 'alexa' },
+    },
   };
 }
 
@@ -241,7 +244,10 @@ function readGoogleExecution(
   }
   return {
     kind: 'command',
-    command: { ...base, fields: { ...details, ...mapped } },
+    command: {
+      ...base,
+      fields: { ...details, ...mapped, assistant: 'google' },
+    },
   };
 }
 

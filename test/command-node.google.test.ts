@@ -128,6 +128,12 @@ const cases: Case[] = [
     expected: { command: 'SetRangeValue', payload: 30 },
   },
   {
+    label: 'OpenCloseRelative',
+    command: 'OpenCloseRelative',
+    params: { openRelativePercent: -10 },
+    expected: { command: 'AdjustRangeValue', payload: -10 },
+  },
+  {
     label: 'SetFanSpeed',
     command: 'SetFanSpeed',
     params: { fanSpeed: 'S3' },
@@ -309,8 +315,10 @@ describe('output message', () => {
       ...OUTPUT_HEAD,
       'params',
       'payload',
+      'assistant',
       'acknowledge',
     ]);
+    expect(output.assistant).toBe('google');
   });
 });
 

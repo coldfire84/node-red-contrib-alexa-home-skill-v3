@@ -13,9 +13,11 @@ import { httpsCalls, lastClient, setDevicesResponse } from './harness.js';
 import {
   anInstallId,
   DEVICE,
+  alexaDirective,
   alexaNode,
   commandNode,
   account,
+  googleExecution,
   credentials,
   helper,
   loadFlow,
@@ -141,6 +143,38 @@ describe('publishing', () => {
     },
     5000,
   );
+
+  it('reports Google "open the blind a bit more" as the new rangeValue', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { rangeValue: 40 } } });
+    await settle();
+    client.deliver(
+      'command/user/42',
+      googleExecution('OpenCloseRelative', { openRelativePercent: 5 }),
+    );
+    await settle();
+    expect(
+      statePublishes(client).map(
+        (report) => (report.message as { payload: unknown }).payload,
+      ),
+    ).toEqual([{ state: { rangeValue: 40 } }, { state: { rangeValue: 45 } }]);
+  }, 5000);
+
+  it('sends nothing for Google thermostat mode "on" and warns once', async () => {
+    const { client, state } = await setup();
+    const warn = vi.spyOn(state, 'warn');
+    for (let count = 0; count < 2; count += 1) {
+      client.deliver(
+        'command/user/42',
+        googleExecution('ThermostatSetMode', { thermostatMode: 'on' }),
+      );
+    }
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('SetThermostatMode ON is not reported.'),
+    );
+  }, 5000);
 
   it('converts mute "ON"/"OFF" to booleans', async () => {
     const { client, state } = await setup();
@@ -350,22 +384,31 @@ describe('validation', () => {
   );
 });
 
+/**
+ * Loads the flow once the account has fetched the device list the harness
+ * serves (setDevicesResponse), then fakes the timers.
+ */
+async function loadWithDeviceList(flow: Record<string, unknown>[]) {
+  // No random wait: the account fetches its device list as it starts.
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const client = await loadFlow([account(), ...flow]);
+  // The account node fetches the device list when it starts.
+  await vi.waitFor(() => {
+    expect(httpsCalls).toHaveLength(1);
+  });
+  await tick();
+  const state = helper.getNode('state');
+  const warn = vi.spyOn(state, 'warn');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  return { client, state, warn };
+}
+
 describe('properties the device does not support', () => {
   it('warns once per property and still sends the state as it was', async () => {
-    // No random wait: the account fetches its device list as it starts.
-    vi.spyOn(Math, 'random').mockReturnValue(0);
     setDevicesResponse(200, [
       discoveryEndpoint(DEVICE, 'Lamp', ['PowerController']),
     ]);
-    const client = await loadFlow([account(), stateNode()]);
-    // The account node fetches the device list when it starts.
-    await vi.waitFor(() => {
-      expect(httpsCalls).toHaveLength(1);
-    });
-    await tick();
-    const state = helper.getNode('state');
-    const warn = vi.spyOn(state, 'warn');
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const { client, state, warn } = await loadWithDeviceList([stateNode()]);
     state.receive({ payload: { state: { power: 'ON', brightness: 40 } } });
     await settle();
     state.receive({ payload: { state: { power: 'OFF', brightness: 50 } } });
@@ -434,6 +477,394 @@ describe('properties the device does not support', () => {
     await settle();
     expect(statePublishes(client)).toHaveLength(1);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('range devices', () => {
+  /** A device with a RangeController over the given range. */
+  const rangeDevice = (maximumValue: number, categories: string[]) => {
+    const endpoint = discoveryEndpoint(DEVICE, 'Blind', [], categories);
+    return {
+      ...endpoint,
+      capabilities: [
+        {
+          type: 'AlexaInterface',
+          interface: 'Alexa.RangeController',
+          version: '3',
+          configuration: {
+            supportedRange: { minimumValue: 0, maximumValue, precision: 1 },
+          },
+        },
+        ...endpoint.capabilities,
+      ],
+    };
+  };
+
+  const rangeValues = (client: FakeMqttClient): unknown[] =>
+    statePublishes(client).map(
+      (report) =>
+        (report.message as { payload: { state: { rangeValue?: unknown } } })
+          .payload.state.rangeValue,
+    );
+
+  it.each([
+    ['opens a blind no further than 100', 95, 10, 100],
+    ['closes a blind no further than 0', 5, -10, 0],
+  ])(
+    'Google relative open and close %s',
+    async (_label, start, change, end) => {
+      setDevicesResponse(200, [rangeDevice(100, ['INTERIOR_BLIND'])]);
+      const { client, state } = await loadWithDeviceList([
+        commandNode({ wires: [['state']] }),
+        stateNode(),
+      ]);
+      state.receive({ payload: { state: { rangeValue: start } } });
+      await settle();
+      client.deliver(
+        'command/user/42',
+        googleExecution('OpenCloseRelative', { openRelativePercent: change }),
+      );
+      await settle();
+      expect(rangeValues(client)).toEqual([start, end]);
+    },
+  );
+
+  it('adds the change with no limit when the device list gives no valid range', async () => {
+    const endpoint = rangeDevice(10, ['FAN']);
+    const [range, ...rest] = endpoint.capabilities;
+    setDevicesResponse(200, [
+      {
+        ...endpoint,
+        capabilities: [
+          {
+            ...range,
+            configuration: {
+              supportedRange: { minimumValue: '0', maximumValue: '10' },
+            },
+          },
+          ...rest,
+        ],
+      },
+    ]);
+    const { client, state } = await loadWithDeviceList([
+      commandNode({ wires: [['state']] }),
+      stateNode(),
+    ]);
+    state.receive({ payload: { state: { rangeValue: -3 } } });
+    await settle();
+    client.deliver(
+      'command/user/42',
+      alexaDirective('AdjustRangeValue', {
+        rangeValueDelta: -0.5,
+        rangeValueDeltaDefault: false,
+      }),
+    );
+    await settle();
+    expect(rangeValues(client)).toEqual([-3, -3.5]);
+  });
+
+  it("keeps Alexa's AdjustRangeValue within a fan's speeds, 0 to 10", async () => {
+    setDevicesResponse(200, [rangeDevice(10, ['FAN'])]);
+    const { client, state } = await loadWithDeviceList([
+      commandNode({ wires: [['state']] }),
+      stateNode(),
+    ]);
+    state.receive({ payload: { state: { rangeValue: 9 } } });
+    await settle();
+    client.deliver(
+      'command/user/42',
+      alexaDirective('AdjustRangeValue', {
+        rangeValueDelta: 3,
+        rangeValueDeltaDefault: false,
+      }),
+    );
+    await settle();
+    expect(rangeValues(client)).toEqual([9, 10]);
+  });
+});
+
+describe('device from message', () => {
+  const LIST = [
+    discoveryEndpoint(DEVICE, 'Kitchen Light', ['PowerController']),
+    discoveryEndpoint('43', 'Hall Lamp', ['PowerController']),
+  ];
+
+  async function setupFromMessage(
+    flow: Record<string, unknown>[] = [stateNode({ deviceFromMessage: true })],
+    { status = 200, body }: { status?: number; body?: unknown } = {},
+  ) {
+    setDevicesResponse(status, body ?? LIST);
+    return loadWithDeviceList(flow);
+  }
+
+  const reports = (client: FakeMqttClient) =>
+    statePublishes(client).map(({ topic, message }) => ({
+      topic,
+      payload: (message as { payload: unknown }).payload,
+    }));
+
+  it('reports the device named in msg.endpointId', async () => {
+    const { client, state, warn } = await setupFromMessage();
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    await settle();
+    expect(reports(client)).toEqual([
+      { topic: 'state/user/43', payload: { state: { power: 'ON' } } },
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('reads the endpoint ID as the service does: 43, "043" and "43" are one device', async () => {
+    const { client, state } = await setupFromMessage();
+    state.receive({ endpointId: 43, payload: { state: { power: 'ON' } } });
+    await settle();
+    state.receive({ endpointId: '043', payload: { state: { power: 'OFF' } } });
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/43',
+      'state/user/43',
+    ]);
+  });
+
+  it('takes the device from a command node (msg._endpointId)', async () => {
+    const { client } = await setupFromMessage([
+      commandNode({ wires: [['state']] }),
+      stateNode({ deviceFromMessage: true }),
+    ]);
+    client.deliver(
+      `command/user/${DEVICE}`,
+      googleExecution('OnOff', { on: true }),
+    );
+    await settle();
+    expect(reports(client)).toEqual([
+      { topic: 'state/user/42', payload: { state: { power: 'ON' } } },
+    ]);
+  });
+
+  it('prefers msg.endpointId to msg._endpointId', async () => {
+    const { client, state } = await setupFromMessage();
+    state.receive({
+      endpointId: '43',
+      _endpointId: DEVICE,
+      payload: { state: { power: 'ON' } },
+    });
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/43',
+    ]);
+  });
+
+  it('refuses a device that is not on the list, warning once', async () => {
+    const { client, state, warn } = await setupFromMessage();
+    state.receive({ endpointId: '99', payload: { state: { power: 'ON' } } });
+    state.receive({ endpointId: '99', payload: { state: { power: 'OFF' } } });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "State node: device 99 is not on this account's device list, so its state is not sent. Check msg.endpointId, or add the device on the service website and press Refresh device list.",
+    );
+  });
+
+  it('refuses a message with no device, warning once', async () => {
+    const { client, state, warn } = await setupFromMessage();
+    state.receive({ payload: { state: { power: 'ON' } } });
+    state.receive({
+      endpointId: { id: 1 },
+      payload: { state: { power: 'ON' } },
+    });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'State node: the message has no msg.endpointId or msg._endpointId, so no state is sent. Set msg.endpointId to the endpoint ID of a device on this account.',
+    );
+  });
+
+  it('sends nothing while the device list has not loaded, warning once', async () => {
+    const { client, state, warn } = await setupFromMessage(undefined, {
+      status: 500,
+      body: {},
+    });
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    state.receive({ endpointId: '43', payload: { state: { power: 'OFF' } } });
+    await settle();
+    expect(statePublishes(client)).toEqual([]);
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      "State node: the account's device list has not loaded yet, so state for device 43 is not sent. It is sent once the list has loaded.",
+    );
+  });
+
+  it('drops a repeat only for the same device', async () => {
+    const { client, state } = await setupFromMessage();
+    const on = (endpointId: string) => ({
+      endpointId,
+      payload: { state: { power: 'ON' } },
+    });
+    state.receive(on(DEVICE));
+    await settle();
+    state.receive(on('43'));
+    await settle();
+    state.receive(on(DEVICE));
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/42',
+      'state/user/43',
+    ]);
+  });
+
+  it("names the device from the list in the node's warnings", async () => {
+    const { state, warn } = await setupFromMessage();
+    state.receive({ endpointId: '43', payload: { state: { brightness: 40 } } });
+    await settle();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      'Hall Lamp state node: brightness is sent, but Alexa and Google are not told about it: the device has PowerController, and brightness needs BrightnessController. Add the capability to the device, or stop sending brightness.',
+    );
+  });
+
+  it('sends the known state of each device it reported again after a reconnect', async () => {
+    const { client, state } = await setupFromMessage();
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    await settle();
+    client.emit('offline');
+    client.connected = false;
+    client.simulateConnect();
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+    expect(reports(client)).toEqual([
+      { topic: 'state/user/43', payload: { state: { power: 'ON' } } },
+      { topic: 'state/user/43', payload: { state: { power: 'ON' } } },
+    ]);
+  });
+
+  /** The service announces a new device list (revision), which is fetched. */
+  async function changeList(
+    client: FakeMqttClient,
+    body: unknown,
+    revision: number,
+  ): Promise<void> {
+    setDevicesResponse(200, body);
+    const before = httpsCalls.length;
+    client.deliver('notification/user/system/devices', {
+      schema: 1,
+      type: 'devices.changed',
+      revision,
+      time: '2026-12-31T00:00:00.000Z',
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.waitFor(() => {
+      expect(httpsCalls.length).toBeGreaterThan(before);
+    });
+    await vi.advanceTimersByTimeAsync(100);
+  }
+
+  async function reconnect(client: FakeMqttClient): Promise<void> {
+    client.emit('offline');
+    client.connected = false;
+    client.simulateConnect();
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+  }
+
+  /** Device 43 is reported, then the list changes to device 42 only. */
+  async function reportThenRemove() {
+    const flow = await setupFromMessage();
+    flow.state.receive({
+      endpointId: '43',
+      payload: { state: { power: 'ON' } },
+    });
+    await settle();
+    await changeList(flow.client, [LIST[0]], 1);
+    return flow;
+  }
+
+  it('does not send a device again after a reconnect once it has left the device list', async () => {
+    const { client } = await reportThenRemove();
+    const before = reports(client).length;
+    await reconnect(client);
+    expect(reports(client).slice(before)).toEqual([]);
+  });
+
+  it('drops a device that left the list at the next message: back on the list, it has no old state to send', async () => {
+    const { client, state } = await reportThenRemove();
+    // The next message drops device 43's registration and known state.
+    state.receive({ endpointId: DEVICE, payload: { state: { power: 'OFF' } } });
+    await settle();
+    await changeList(client, LIST, 2);
+    const before = reports(client).length;
+    await reconnect(client);
+    expect(reports(client).slice(before)).toEqual([
+      { topic: 'state/user/42', payload: { state: { power: 'OFF' } } },
+    ]);
+  });
+
+  it.each([
+    [
+      '0.4.x',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        z: 'tab',
+        conf: 'conf',
+        device: DEVICE,
+        name: 'Kitchen',
+        x: 400,
+        y: 100,
+        wires: [],
+      },
+    ],
+    [
+      '0.4.x, device saved as a number',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        conf: 'conf',
+        device: Number(DEVICE),
+        name: 'Kitchen',
+        wires: [],
+      },
+    ],
+    [
+      '0.5.0',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        conf: 'conf',
+        device: DEVICE,
+        name: '',
+        wires: [],
+      },
+    ],
+    [
+      '0.5.1, setting off',
+      {
+        id: 'state',
+        type: 'alexa-smart-home-v3-state',
+        conf: 'conf',
+        device: DEVICE,
+        deviceFromMessage: false,
+        name: '',
+        wires: [],
+      },
+    ],
+  ])(
+    'a state node saved by %s reports its configured device, not the one the message names',
+    async (_version, saved) => {
+      const { client, state } = await setupFromMessage([saved]);
+      state.receive({
+        endpointId: '43',
+        _endpointId: '43',
+        payload: { state: { power: 'ON' } },
+      });
+      await settle();
+      expect(reports(client).map(({ topic }) => topic)).toEqual([
+        'state/user/42',
+      ]);
+    },
+  );
+
+  it('is off by default: the configured device is reported whatever the message names', async () => {
+    const { client, state } = await setupFromMessage([stateNode()]);
+    state.receive({ endpointId: '43', payload: { state: { power: 'ON' } } });
+    await settle();
+    expect(reports(client).map(({ topic }) => topic)).toEqual([
+      'state/user/42',
+    ]);
   });
 });
 
