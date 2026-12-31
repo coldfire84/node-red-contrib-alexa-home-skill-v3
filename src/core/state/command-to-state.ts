@@ -6,8 +6,10 @@
  *
  * Relative commands (AdjustBrightness, IncreaseColorTemperature, …) report
  * the new absolute value, worked out from the device's known state and kept
- * within the property's range (a range device's own, when known, else 0
- * to 100). When the current value is not known, those
+ * within the property's range. A range device's rangeValue is kept within
+ * the device's own range only when the device list gives one; without it
+ * the change is added as it is, as before. When the current value is not
+ * known, those
  * that have a change property (percentageDelta, …) report the change as
  * before, and the others report nothing.
  */
@@ -72,11 +74,25 @@ const PERCENT: Bounds = { min: 0, max: 100, isWhole: true };
 const KELVIN: Bounds = { min: 1000, max: 10_000, isWhole: true };
 const SETPOINT: Bounds = { min: -100, max: 100, isWhole: false };
 /**
- * A range device's rangeValue when its own range is not known: 0 to 100,
- * the widest range the service gives a device (blinds; a fan speed is 0
- * to 10).
+ * A range device's rangeValue: within the device's own range when the
+ * device list gives a valid one (finite numbers, min not above max), else
+ * not limited, since the device may use any range (a negative one, or one
+ * above 100, set up before ranges were checked).
  */
-const RANGE: Bounds = { min: 0, max: 100, isWhole: false };
+function rangeBounds(range: RangeLimits | undefined): Bounds {
+  const isValid =
+    range !== undefined &&
+    Number.isFinite(range.min) &&
+    Number.isFinite(range.max) &&
+    range.min <= range.max;
+  return isValid
+    ? { min: range.min, max: range.max, isWhole: false }
+    : {
+        min: Number.NEGATIVE_INFINITY,
+        max: Number.POSITIVE_INFINITY,
+        isWhole: false,
+      };
+}
 
 /** A range device's own limits, as its device list entry gives them. */
 export interface RangeLimits {
@@ -130,7 +146,7 @@ const COMMAND_STATES: ReadonlyMap<string, StateRow> = new Map<string, StateRow>(
     ['AdjustVolume', relative('volume', PERCENT, { fallback: 'volumeDelta' })],
     [
       'AdjustRangeValue',
-      relative('rangeValue', (range) => ({ ...RANGE, ...range }), {
+      relative('rangeValue', rangeBounds, {
         fallback: 'rangeValueDelta',
       }),
     ],

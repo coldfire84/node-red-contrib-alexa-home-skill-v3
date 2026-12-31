@@ -529,6 +529,40 @@ describe('range devices', () => {
     },
   );
 
+  it('adds the change with no limit when the device list gives no valid range', async () => {
+    const endpoint = rangeDevice(10, ['FAN']);
+    const [range, ...rest] = endpoint.capabilities;
+    setDevicesResponse(200, [
+      {
+        ...endpoint,
+        capabilities: [
+          {
+            ...range,
+            configuration: {
+              supportedRange: { minimumValue: '0', maximumValue: '10' },
+            },
+          },
+          ...rest,
+        ],
+      },
+    ]);
+    const { client, state } = await loadWithDeviceList([
+      commandNode({ wires: [['state']] }),
+      stateNode(),
+    ]);
+    state.receive({ payload: { state: { rangeValue: -3 } } });
+    await settle();
+    client.deliver(
+      'command/user/42',
+      alexaDirective('AdjustRangeValue', {
+        rangeValueDelta: -0.5,
+        rangeValueDeltaDefault: false,
+      }),
+    );
+    await settle();
+    expect(rangeValues(client)).toEqual([-3, -3.5]);
+  });
+
   it("keeps Alexa's AdjustRangeValue within a fan's speeds, 0 to 10", async () => {
     setDevicesResponse(200, [rangeDevice(10, ['FAN'])]);
     const { client, state } = await loadWithDeviceList([

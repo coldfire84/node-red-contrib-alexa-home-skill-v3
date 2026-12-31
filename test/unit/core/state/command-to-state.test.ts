@@ -44,8 +44,10 @@ describe('commandToState', () => {
       ['AdjustVolume', -50, { volume: 30 }, { volume: 0 }],
       ['AdjustRangeValue', 2, { rangeValue: 3 }, { rangeValue: 5 }],
       ['AdjustRangeValue', -0.5, { rangeValue: 3 }, { rangeValue: 2.5 }],
-      ['AdjustRangeValue', 20, { rangeValue: 90 }, { rangeValue: 100 }],
-      ['AdjustRangeValue', -10, { rangeValue: 5 }, { rangeValue: 0 }],
+      // Without the device's range, the change is added as it is
+      ['AdjustRangeValue', 20, { rangeValue: 90 }, { rangeValue: 110 }],
+      ['AdjustRangeValue', -10, { rangeValue: 5 }, { rangeValue: -5 }],
+      ['AdjustRangeValue', -0.5, { rangeValue: -3 }, { rangeValue: -3.5 }],
       [
         'AdjustTargetTemperature',
         -1.5,
@@ -252,8 +254,24 @@ describe('commandToState: AdjustRangeValue within the device range', () => {
     [3, 9, { min: 0, max: 10 }, 10],
     [-3, 2, { min: 0, max: 10 }, 0],
     [2, 5, { min: 0, max: 10 }, 7],
-    [20, 95, undefined, 100],
-    [-20, 5, undefined, 0],
+    [20, 95, { min: 0, max: 100 }, 100],
+    [-20, 5, { min: 0, max: 100 }, 0],
+    // Negative and fractional limits
+    [-5, -8, { min: -10, max: 10 }, -10],
+    [4, 8, { min: -10, max: 10 }, 10],
+    [1, 2, { min: 0.5, max: 2.5 }, 2.5],
+    [-2, 1, { min: 0.5, max: 2.5 }, 0.5],
+    [0.25, 1, { min: 0.5, max: 2.5 }, 1.25],
+    // No verified range: the change as it is
+    [3, 9, undefined, 12],
+    [20, 95, undefined, 115],
+    [-0.5, -3, undefined, -3.5],
+    [3, 9, { min: '0', max: '10' }, 12],
+    [3, 9, { min: 0 }, 12],
+    [3, 9, { max: 10 }, 12],
+    [3, 9, { min: Number.NaN, max: 10 }, 12],
+    [3, 9, { min: 0, max: Number.POSITIVE_INFINITY }, 12],
+    [3, 9, { min: 10, max: 0 }, 12],
   ])(
     'a change of %d from %d within %j is %d',
     (change, current, range, rangeValue) => {
@@ -262,7 +280,8 @@ describe('commandToState: AdjustRangeValue within the device range', () => {
           'AdjustRangeValue',
           change,
           { rangeValue: current },
-          range,
+          // Malformed limits too, as a list could give them
+          range as unknown as Parameters<typeof commandToState>[3],
         ),
       ).toStrictEqual({ kind: 'state', state: { rangeValue } });
     },
