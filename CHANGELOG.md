@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- After a relative range command, such as Alexa's "raise the blind" or Google's "open the blind a bit more", the state node keeps the new `rangeValue` within the device's range: 0 to 100 for a blind, 0 to 10 for a fan's speed. Before, a blind could be reported at 110 or -5. While the device list has not loaded, the node keeps it within 0 to 100.
 - "Turn the heating on" from Google no longer makes the state node warn that `"ON"` is not a valid `thermostatMode`. Google sends `on` to restore the previous mode. The command node still passes it on as `SetThermostatMode` with `"ON"`. The state node sends no state for it and warns once that the flow should send the mode the device is in. A flow that sends `thermostatMode: "ON"` itself is told the same.
 
 ## 0.5.0

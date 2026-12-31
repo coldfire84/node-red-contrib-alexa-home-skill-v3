@@ -6,7 +6,8 @@
  *
  * Relative commands (AdjustBrightness, IncreaseColorTemperature, …) report
  * the new absolute value, worked out from the device's known state and kept
- * within the property's range. When the current value is not known, those
+ * within the property's range (a range device's own, when known, else 0
+ * to 100). When the current value is not known, those
  * that have a change property (percentageDelta, …) report the change as
  * before, and the others report nothing.
  */
@@ -35,6 +36,7 @@ export type KnownState = Readonly<Record<string, unknown>>;
 type StateRow = (
   payload: unknown,
   known: KnownState,
+  range: RangeLimits | undefined,
 ) => StateProperties | { readonly notKnown: string };
 
 const as =
@@ -69,7 +71,18 @@ interface Bounds {
 const PERCENT: Bounds = { min: 0, max: 100, isWhole: true };
 const KELVIN: Bounds = { min: 1000, max: 10_000, isWhole: true };
 const SETPOINT: Bounds = { min: -100, max: 100, isWhole: false };
-const ANY: Bounds = { min: -Infinity, max: Infinity, isWhole: false };
+/**
+ * A range device's rangeValue when its own range is not known: 0 to 100,
+ * the widest range the service gives a device (blinds; a fan speed is 0
+ * to 10).
+ */
+const RANGE: Bounds = { min: 0, max: 100, isWhole: false };
+
+/** A range device's own limits, as its device list entry gives them. */
+export interface RangeLimits {
+  readonly min: number;
+  readonly max: number;
+}
 
 /** The step for Increase/DecreaseColorTemperature, as the service uses. */
 const KELVIN_STEP = 500;
@@ -86,13 +99,14 @@ function within(value: number, { min, max, isWhole }: Bounds): number {
 const relative =
   (
     property: string,
-    bounds: Bounds,
+    fixed: Bounds | ((range: RangeLimits | undefined) => Bounds),
     change: { readonly by?: number; readonly fallback?: string } = {},
   ): StateRow =>
-  (payload, known) => {
+  (payload, known, range) => {
     const current = known[property];
     const delta = change.by ?? payload;
     if (typeof current === 'number' && typeof delta === 'number') {
+      const bounds = typeof fixed === 'function' ? fixed(range) : fixed;
       return { [property]: within(current + delta, bounds) };
     }
     return change.fallback === undefined
@@ -116,7 +130,9 @@ const COMMAND_STATES: ReadonlyMap<string, StateRow> = new Map<string, StateRow>(
     ['AdjustVolume', relative('volume', PERCENT, { fallback: 'volumeDelta' })],
     [
       'AdjustRangeValue',
-      relative('rangeValue', ANY, { fallback: 'rangeValueDelta' }),
+      relative('rangeValue', (range) => ({ ...RANGE, ...range }), {
+        fallback: 'rangeValueDelta',
+      }),
     ],
     [
       'DecreaseColorTemperature',
@@ -197,6 +213,7 @@ export function commandToState(
   command: unknown,
   payload: unknown,
   known: KnownState = {},
+  range?: RangeLimits,
 ): CommandState {
   // "on: Restore the previous mode of the device" (Google's
   // TemperatureSetting). Alexa has no ON mode, so neither can be told it.
@@ -206,7 +223,7 @@ export function commandToState(
   const rows: ReadonlyMap<unknown, StateRow> = COMMAND_STATES;
   const row = rows.get(looseName(command));
   if (row !== undefined) {
-    const state = row(payload, known);
+    const state = row(payload, known, range);
     return 'notKnown' in state
       ? { kind: 'not-known', property: String(state.notKnown) }
       : { kind: 'state', state };

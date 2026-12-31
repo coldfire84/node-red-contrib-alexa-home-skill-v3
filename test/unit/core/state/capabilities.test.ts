@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  deviceRange,
   deviceCapabilities,
   unsupportedProperties,
 } from '../../../../src/core/state/capabilities.js';
@@ -159,5 +160,61 @@ describe('deviceCapabilities: entries', () => {
         '1',
       ),
     ).toEqual(['PowerController', 'BrightnessController', 'ColorController']);
+  });
+});
+
+describe('deviceRange', () => {
+  const range = (supportedRange: unknown) => [
+    {
+      endpointId: '42',
+      capabilities: [
+        { type: 'AlexaInterface', interface: 'Alexa', version: '3' },
+        {
+          type: 'AlexaInterface',
+          interface: 'Alexa.RangeController',
+          configuration: { supportedRange },
+        },
+      ],
+    },
+  ];
+
+  it.each([
+    [
+      { minimumValue: 0, maximumValue: 100, precision: 1 },
+      { min: 0, max: 100 },
+    ],
+    [
+      { minimumValue: 0, maximumValue: 10, precision: 1 },
+      { min: 0, max: 10 },
+    ],
+  ])('reads the supportedRange %j', (supportedRange, expected) => {
+    expect(deviceRange(range(supportedRange), '42')).toStrictEqual(expected);
+  });
+
+  it.each([
+    [{ minimumValue: 10, maximumValue: 0 }],
+    [{ minimumValue: '0', maximumValue: 100 }],
+    [{ minimumValue: 0 }],
+    [undefined],
+  ])('is undefined for the range %j', (supportedRange) => {
+    expect(deviceRange(range(supportedRange), '42')).toBeUndefined();
+  });
+
+  it('is undefined for a device without a RangeController, another device or no list', () => {
+    expect(
+      deviceRange(
+        [
+          {
+            endpointId: '42',
+            capabilities: [{ interface: 'Alexa.PowerController' }],
+          },
+        ],
+        '42',
+      ),
+    ).toBeUndefined();
+    expect(
+      deviceRange(range({ minimumValue: 0, maximumValue: 10 }), '43'),
+    ).toBeUndefined();
+    expect(deviceRange(undefined, '42')).toBeUndefined();
   });
 });

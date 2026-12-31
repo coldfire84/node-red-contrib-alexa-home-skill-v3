@@ -13,6 +13,7 @@ import { httpsCalls, lastClient, setDevicesResponse } from './harness.js';
 import {
   anInstallId,
   DEVICE,
+  alexaDirective,
   alexaNode,
   commandNode,
   account,
@@ -476,6 +477,75 @@ describe('properties the device does not support', () => {
     await settle();
     expect(statePublishes(client)).toHaveLength(1);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('range devices', () => {
+  /** A device with a RangeController over the given range. */
+  const rangeDevice = (maximumValue: number, categories: string[]) => {
+    const endpoint = discoveryEndpoint(DEVICE, 'Blind', [], categories);
+    return {
+      ...endpoint,
+      capabilities: [
+        {
+          type: 'AlexaInterface',
+          interface: 'Alexa.RangeController',
+          version: '3',
+          configuration: {
+            supportedRange: { minimumValue: 0, maximumValue, precision: 1 },
+          },
+        },
+        ...endpoint.capabilities,
+      ],
+    };
+  };
+
+  const rangeValues = (client: FakeMqttClient): unknown[] =>
+    statePublishes(client).map(
+      (report) =>
+        (report.message as { payload: { state: { rangeValue?: unknown } } })
+          .payload.state.rangeValue,
+    );
+
+  it.each([
+    ['opens a blind no further than 100', 95, 10, 100],
+    ['closes a blind no further than 0', 5, -10, 0],
+  ])(
+    'Google relative open and close %s',
+    async (_label, start, change, end) => {
+      setDevicesResponse(200, [rangeDevice(100, ['INTERIOR_BLIND'])]);
+      const { client, state } = await loadWithDeviceList([
+        commandNode({ wires: [['state']] }),
+        stateNode(),
+      ]);
+      state.receive({ payload: { state: { rangeValue: start } } });
+      await settle();
+      client.deliver(
+        'command/user/42',
+        googleExecution('OpenCloseRelative', { openRelativePercent: change }),
+      );
+      await settle();
+      expect(rangeValues(client)).toEqual([start, end]);
+    },
+  );
+
+  it("keeps Alexa's AdjustRangeValue within a fan's speeds, 0 to 10", async () => {
+    setDevicesResponse(200, [rangeDevice(10, ['FAN'])]);
+    const { client, state } = await loadWithDeviceList([
+      commandNode({ wires: [['state']] }),
+      stateNode(),
+    ]);
+    state.receive({ payload: { state: { rangeValue: 9 } } });
+    await settle();
+    client.deliver(
+      'command/user/42',
+      alexaDirective('AdjustRangeValue', {
+        rangeValueDelta: 3,
+        rangeValueDeltaDefault: false,
+      }),
+    );
+    await settle();
+    expect(rangeValues(client)).toEqual([9, 10]);
   });
 });
 

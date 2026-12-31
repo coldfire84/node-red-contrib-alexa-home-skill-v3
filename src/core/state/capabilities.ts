@@ -90,14 +90,11 @@ function capabilityName(entry: unknown): string | undefined {
   return name;
 }
 
-/**
- * A device's capabilities from the service's device list, or undefined
- * when the list, the device or its capabilities are not known (yet).
- */
-export function deviceCapabilities(
+/** The capability entries of a device in the device list, if it has any. */
+function capabilityEntries(
   devices: unknown,
   endpointId: string,
-): readonly string[] | undefined {
+): unknown[] | undefined {
   if (!Array.isArray(devices)) return undefined;
   const device: unknown = devices.find(
     (entry: unknown) =>
@@ -107,9 +104,59 @@ export function deviceCapabilities(
   const capabilities = (
     device as { readonly capabilities?: unknown } | undefined
   )?.capabilities;
-  if (!Array.isArray(capabilities)) return undefined;
+  return Array.isArray(capabilities) ? capabilities : undefined;
+}
+
+const isFiniteNumber = (value: unknown): value is number =>
+  Number.isFinite(value);
+
+/**
+ * A range device's limits from the service's device list: the
+ * supportedRange of its Alexa.RangeController (0 to 100 for blinds, 0 to
+ * 10 for a fan's speed). Undefined when the list, the device or a valid
+ * range is not known.
+ */
+export function deviceRange(
+  devices: unknown,
+  endpointId: string,
+): { readonly min: number; readonly max: number } | undefined {
+  const capabilities = capabilityEntries(devices, endpointId) ?? [];
+  const range = capabilities
+    .slice(0, MAX_CAPABILITIES)
+    .find(
+      (entry) =>
+        (entry as { readonly interface?: unknown } | null)?.interface ===
+        'Alexa.RangeController',
+    ) as
+    | {
+        readonly configuration?: {
+          readonly supportedRange?: {
+            readonly minimumValue?: unknown;
+            readonly maximumValue?: unknown;
+          };
+        };
+      }
+    | undefined;
+  const supported = range?.configuration?.supportedRange;
+  const min = supported?.minimumValue;
+  const max = supported?.maximumValue;
+  return isFiniteNumber(min) && isFiniteNumber(max) && min <= max
+    ? { min, max }
+    : undefined;
+}
+
+/**
+ * A device's capabilities from the service's device list, or undefined
+ * when the list, the device or its capabilities are not known (yet).
+ */
+export function deviceCapabilities(
+  devices: unknown,
+  endpointId: string,
+): readonly string[] | undefined {
+  const capabilities = capabilityEntries(devices, endpointId);
+  if (capabilities === undefined) return undefined;
   const names = new Set<string>();
-  for (const entry of capabilities.slice(0, MAX_CAPABILITIES) as unknown[]) {
+  for (const entry of capabilities.slice(0, MAX_CAPABILITIES)) {
     const name = capabilityName(entry);
     if (name !== undefined) names.add(name);
   }

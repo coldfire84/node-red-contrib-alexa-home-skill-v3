@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto';
 
-import { deviceCapabilities } from '../core/state/capabilities.js';
+import { deviceCapabilities, deviceRange } from '../core/state/capabilities.js';
 import {
   messageDevice,
   type MessageDevice,
@@ -93,6 +93,7 @@ function reporter(
       },
       // Read on each message: the list is fetched after the node starts.
       capabilities: () => deviceCapabilities(deviceList(), String(device)),
+      range: () => deviceRange(deviceList(), String(device)),
       newId: randomUUID,
       queue: (update) => {
         const endpointId = String(update.endpointId);

@@ -43,7 +43,9 @@ describe('commandToState', () => {
       ['AdjustVolume', 5, { volume: 30 }, { volume: 35 }],
       ['AdjustVolume', -50, { volume: 30 }, { volume: 0 }],
       ['AdjustRangeValue', 2, { rangeValue: 3 }, { rangeValue: 5 }],
-      ['AdjustRangeValue', -0.5, { rangeValue: -3 }, { rangeValue: -3.5 }],
+      ['AdjustRangeValue', -0.5, { rangeValue: 3 }, { rangeValue: 2.5 }],
+      ['AdjustRangeValue', 20, { rangeValue: 90 }, { rangeValue: 100 }],
+      ['AdjustRangeValue', -10, { rangeValue: 5 }, { rangeValue: 0 }],
       [
         'AdjustTargetTemperature',
         -1.5,
@@ -243,6 +245,42 @@ describe('Google command output, as 0.4.68 passes it on', () => {
       });
     },
   );
+});
+
+describe('commandToState: AdjustRangeValue within the device range', () => {
+  it.each([
+    [3, 9, { min: 0, max: 10 }, 10],
+    [-3, 2, { min: 0, max: 10 }, 0],
+    [2, 5, { min: 0, max: 10 }, 7],
+    [20, 95, undefined, 100],
+    [-20, 5, undefined, 0],
+  ])(
+    'a change of %d from %d within %j is %d',
+    (change, current, range, rangeValue) => {
+      expect(
+        commandToState(
+          'AdjustRangeValue',
+          change,
+          { rangeValue: current },
+          range,
+        ),
+      ).toStrictEqual({ kind: 'state', state: { rangeValue } });
+    },
+  );
+
+  it('the range does not change other relative commands', () => {
+    expect(
+      commandToState(
+        'AdjustBrightness',
+        50,
+        { brightness: 40 },
+        {
+          min: 0,
+          max: 10,
+        },
+      ),
+    ).toStrictEqual({ kind: 'state', state: { brightness: 90 } });
+  });
 });
 
 describe('commandToState: payload details', () => {
