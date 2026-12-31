@@ -1,0 +1,49 @@
+[
+  {
+    "name": "auto-acknowledge an Alexa directive",
+    "topic": "response/user/42",
+    "message": {
+      "messageId": "msg-TurnOn",
+      "success": true,
+      "handledMs": 0,
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "auto-acknowledge a Google execution (messageId is the requestId)",
+    "topic": "response/user/42",
+    "message": {
+      "messageId": "req-1",
+      "success": true,
+      "handledMs": 0,
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "response node, msg.acknowledge = true",
+    "topic": "response/user/42",
+    "message": {
+      "messageId": "msg-manual",
+      "success": true,
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "response node, msg.acknowledge = false",
+    "topic": "response/user/42",
+    "message": {
+      "messageId": "msg-manual",
+      "success": false,
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  },
+  {
+    "name": "response node, msg.acknowledge = \"yes\"",
+    "topic": "response/user/42",
+    "message": {
+      "messageId": "msg-manual",
+      "success": false,
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
+  }
+]

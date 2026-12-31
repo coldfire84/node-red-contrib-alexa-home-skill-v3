@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  deviceCapabilities,
+  unsupportedProperties,
+} from '../../../../src/core/state/capabilities.js';
+import { discoveryEndpoint } from '../../../fixtures/devices.js';
+import { STATE_PROPERTY_NAMES } from '../../../../src/core/state/validate.js';
+
+describe('unsupportedProperties', () => {
+  it('lists the properties no capability of the device covers', () => {
+    expect(
+      unsupportedProperties(
+        ['power', 'brightness', 'colorHue'],
+        ['PowerController'],
+      ),
+    ).toEqual([
+      { property: 'brightness', neededOneOf: ['BrightnessController'] },
+      { property: 'colorHue', neededOneOf: ['ColorController'] },
+    ]);
+  });
+
+  it.each([
+    ['brightness', 'BrightnessController'],
+    ['colorHue', 'ColorController'],
+    ['colorSaturation', 'ColorController'],
+    ['colorBrightness', 'ColorController'],
+    ['colorTemperature', 'ColorTemperatureController'],
+    ['contact', 'ContactSensor'],
+    ['input', 'InputController'],
+    ['lock', 'LockController'],
+    ['mode', 'ModeController'],
+    ['motion', 'MotionSensor'],
+    ['percentage', 'PercentageController'],
+    ['percentageDelta', 'PercentageController'],
+    ['playback', 'PlaybackController'],
+    ['power', 'PowerController'],
+    ['rangeValue', 'RangeController'],
+    ['rangeValueDelta', 'RangeController'],
+    ['volume', 'Speaker'],
+    ['volume', 'StepSpeaker'],
+    ['volumeDelta', 'Speaker'],
+    ['volumeDelta', 'StepSpeaker'],
+    ['mute', 'Speaker'],
+    ['mute', 'StepSpeaker'],
+    ['temperature', 'TemperatureSensor'],
+    ['temperature', 'ThermostatController'],
+    ['thermostatSetPoint', 'ThermostatController'],
+    ['thermostatMode', 'ThermostatController'],
+    ['targetSetpointDelta', 'ThermostatController'],
+  ])('%s is covered by %s', (property, capability) => {
+    expect(unsupportedProperties([property], [capability])).toEqual([]);
+    expect(unsupportedProperties([property], [])).toHaveLength(1);
+  });
+
+  it('knows a capability for every state property', () => {
+    expect(unsupportedProperties(STATE_PROPERTY_NAMES, [])).toHaveLength(
+      STATE_PROPERTY_NAMES.length,
+    );
+  });
+
+  it('leaves names that are not state properties alone', () => {
+    expect(unsupportedProperties(['colour', 'channel'], [])).toEqual([]);
+  });
+});
+
+describe('deviceCapabilities', () => {
+  const list = [
+    { endpointId: '1', capabilities: ['PowerController'] },
+    { endpointId: '42', capabilities: ['PowerController', 7, 'Speaker'] },
+    { endpointId: '9' },
+    null,
+    undefined,
+    'text',
+  ];
+
+  it("reads the device's capabilities, strings only", () => {
+    expect(deviceCapabilities(list, '42')).toEqual([
+      'PowerController',
+      'Speaker',
+    ]);
+    expect(deviceCapabilities(list, '1')).toEqual(['PowerController']);
+  });
+
+  it('reads the names from Alexa interfaces, as the service sends them', () => {
+    expect(
+      deviceCapabilities(
+        [
+          discoveryEndpoint('7', 'Thermostat', [
+            'ThermostatController',
+            'TemperatureSensor',
+          ]),
+        ],
+        '7',
+      ),
+    ).toEqual(['ThermostatController', 'TemperatureSensor']);
+  });
+
+  it('leaves out the interfaces every endpoint has', () => {
+    expect(
+      deviceCapabilities([discoveryEndpoint('7', 'Lamp', [])], '7'),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['an interface that is not a string', { interface: 7 }],
+    ['an object without an interface', { type: 'AlexaInterface' }],
+    ['a name with other characters', 'Alexa.Power Controller'],
+    ['an empty name', 'Alexa.'],
+    ['a name too long', `Alexa.${'A'.repeat(65)}`],
+    ['an array', ['Alexa.PowerController']],
+  ])('ignores %s', (_case, entry) => {
+    expect(
+      deviceCapabilities(
+        [{ endpointId: '7', capabilities: [entry, 'Speaker'] }],
+        '7',
+      ),
+    ).toEqual(['Speaker']);
+  });
+
+  it('lists each capability once and reads at most 64 entries', () => {
+    const capabilities = [
+      'Speaker',
+      { interface: 'Alexa.Speaker' },
+      ...Array.from({ length: 62 }, () => 'Speaker'),
+      'PowerController',
+    ];
+    expect(
+      deviceCapabilities([{ endpointId: '7', capabilities }], '7'),
+    ).toEqual(['Speaker']);
+  });
+
+  it.each([
+    ['no list', undefined, '42'],
+    ['a list that is not an array', { endpointId: '42' }, '42'],
+    ['a device not in the list', list, '5'],
+    ['a device without capabilities', list, '9'],
+  ])('is undefined for %s', (_case, devices, endpointId) => {
+    expect(deviceCapabilities(devices, endpointId)).toBeUndefined();
+  });
+});
+
+describe('deviceCapabilities: entries', () => {
+  it('reads plain names and interface names, and skips other entries', () => {
+    expect(
+      deviceCapabilities(
+        [
+          {
+            endpointId: '1',
+            capabilities: [
+              'PowerController',
+              null,
+              7,
+              'Alexa.BrightnessController',
+              { interface: 'Alexa.ColorController' },
+            ],
+          },
+        ],
+        '1',
+      ),
+    ).toEqual(['PowerController', 'BrightnessController', 'ColorController']);
+  });
+});

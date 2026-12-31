@@ -1,0 +1,9 @@
+node_modules/
+dist/
+resources/
+coverage/
+reports/
+.stryker-tmp/
+package-lock.json
+# Node-RED editor templates: kept as Node-RED lays them out.
+alexa.html

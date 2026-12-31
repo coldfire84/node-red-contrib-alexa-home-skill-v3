@@ -1,0 +1,901 @@
+[
+  {
+    "label": "ActivateScene",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ActivateScene",
+            "params": {
+              "deactivate": false
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Activate",
+      "payload": "ON"
+    }
+  },
+  {
+    "label": "ActivateScene (deactivate)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ActivateScene",
+            "params": {
+              "deactivate": true
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Deactivate",
+      "payload": "OFF"
+    }
+  },
+  {
+    "label": "BrightnessAbsolute",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessAbsolute",
+            "params": {
+              "brightness": 40
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetBrightness",
+      "payload": 40
+    }
+  },
+  {
+    "label": "BrightnessAbsolute without brightness (unsupported)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessAbsolute",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "ColorAbsolute (temperature)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ColorAbsolute",
+            "params": {
+              "color": {
+                "temperature": 3000
+              }
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetColorTemperature",
+      "payload": 3000
+    }
+  },
+  {
+    "label": "ColorAbsolute (spectrumHSV)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ColorAbsolute",
+            "params": {
+              "color": {
+                "spectrumHSV": {
+                  "hue": 120,
+                  "saturation": 1,
+                  "value": 0.5
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetColor",
+      "payload": {
+        "hue": 120,
+        "saturation": 1,
+        "brightness": 0.5
+      }
+    }
+  },
+  {
+    "label": "ColorAbsolute (spectrumRGB, unsupported)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ColorAbsolute",
+            "params": {
+              "color": {
+                "spectrumRGB": 16711680
+              }
+            }
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "LockUnlock (lock)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.LockUnlock",
+            "params": {
+              "lock": true
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Lock",
+      "payload": "Lock"
+    }
+  },
+  {
+    "label": "LockUnlock (unlock)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.LockUnlock",
+            "params": {
+              "lock": false
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Unlock",
+      "payload": "Unlock"
+    }
+  },
+  {
+    "label": "mediaPause",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaPause",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Pause"
+    }
+  },
+  {
+    "label": "mediaResume",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaResume",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Play"
+    }
+  },
+  {
+    "label": "mediaNext",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaNext",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Next"
+    }
+  },
+  {
+    "label": "mediaPrevious",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaPrevious",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Previous"
+    }
+  },
+  {
+    "label": "mediaStop",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaStop",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Stop"
+    }
+  },
+  {
+    "label": "mediaSeekRelative (back)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaSeekRelative",
+            "params": {
+              "relativePositionMs": -10000
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "Rewind"
+    }
+  },
+  {
+    "label": "mediaSeekRelative (forward)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaSeekRelative",
+            "params": {
+              "relativePositionMs": 10000
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "FastForward"
+    }
+  },
+  {
+    "label": "mediaSeekToPosition (not the start, unsupported)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaSeekToPosition",
+            "params": {
+              "absPositionMs": 30000
+            }
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "mediaSeekToPosition (start over)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mediaSeekToPosition",
+            "params": {
+              "absPositionMs": 0
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "StartOver"
+    }
+  },
+  {
+    "label": "mute (on)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mute",
+            "params": {
+              "mute": true
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetMute",
+      "payload": "ON"
+    }
+  },
+  {
+    "label": "mute (off)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.mute",
+            "params": {
+              "mute": false
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetMute",
+      "payload": "OFF"
+    }
+  },
+  {
+    "label": "OnOff (on)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.OnOff",
+            "params": {
+              "on": true
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "TurnOn",
+      "payload": "ON"
+    }
+  },
+  {
+    "label": "OnOff (off)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.OnOff",
+            "params": {
+              "on": false
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "TurnOff",
+      "payload": "OFF"
+    }
+  },
+  {
+    "label": "OpenClose",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.OpenClose",
+            "params": {
+              "openPercent": 30
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetRangeValue",
+      "payload": 30
+    }
+  },
+  {
+    "label": "relativeChannel",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.relativeChannel",
+            "params": {
+              "relativeChannelChange": -1
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SkipChannels",
+      "payload": -1
+    }
+  },
+  {
+    "label": "selectChannel (number)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.selectChannel",
+            "params": {
+              "channelCode": "bbc1",
+              "channelName": "BBC One",
+              "channelNumber": "101"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "ChangeChannel",
+      "payload": "101"
+    }
+  },
+  {
+    "label": "selectChannel (code and name)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.selectChannel",
+            "params": {
+              "channelCode": "bbc1",
+              "channelName": "BBC One"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "ChangeChannel",
+      "payload": "BBC One"
+    }
+  },
+  {
+    "label": "selectChannel (code only)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.selectChannel",
+            "params": {
+              "channelCode": "bbc1"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "ChangeChannel",
+      "payload": "bbc1"
+    }
+  },
+  {
+    "label": "SetFanSpeed (the speed name, as 0.4.68)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.SetFanSpeed",
+            "params": {
+              "fanSpeed": "S7"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetRangeValue",
+      "payload": "S7"
+    }
+  },
+  {
+    "label": "SetFanSpeed (any name is passed on, as 0.4.68)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.SetFanSpeed",
+            "params": {
+              "fanSpeed": "speed_high"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetRangeValue",
+      "payload": "speed_high"
+    }
+  },
+  {
+    "label": "SetInput",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.SetInput",
+            "params": {
+              "newInput": "HDMI 1"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SelectInput",
+      "payload": "HDMI 1"
+    }
+  },
+  {
+    "label": "setVolume",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.setVolume",
+            "params": {
+              "volumeLevel": 20
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetVolume",
+      "payload": 20
+    }
+  },
+  {
+    "label": "ThermostatTemperatureSetpoint",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ThermostatTemperatureSetpoint",
+            "params": {
+              "thermostatTemperatureSetpoint": 21
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetTargetTemperature",
+      "payload": 21,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "ThermostatSetMode",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ThermostatSetMode",
+            "params": {
+              "thermostatMode": "heat"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetThermostatMode",
+      "payload": "HEAT"
+    }
+  },
+  {
+    "label": "ThermostatSetMode (heatcool is HEATCOOL, as 0.4.68)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ThermostatSetMode",
+            "params": {
+              "thermostatMode": "heatcool"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetThermostatMode",
+      "payload": "HEATCOOL"
+    }
+  },
+  {
+    "label": "volumeRelative (relativeSteps is AdjustVolume)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.volumeRelative",
+            "params": {
+              "relativeSteps": -2
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustVolume",
+      "payload": -2
+    }
+  }
+]

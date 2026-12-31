@@ -1,43 +1,93 @@
-# Features
+# node-red-contrib-alexa-smart-home
 
-- A wide variety of supported device types and capabilities/ traits (details below)
-- Real-time state reporting in the Alexa and Google Home apps.
-- Alexa _and_ Google Home support, you can choose to use either, or both (note Google Home integration is currently awaiting certification but you can request access)
+Node-RED nodes for controlling your devices with Alexa and Google Assistant.
 
-To enable Google Home/ Google Assistant functionality follow the instructions [here](https://github.com/coldfire84/node-red-alexa-home-skill-v3-web/wiki/Use-the-Hosted-Instance#google-assistant).
+You set up your devices on the hosted service at [red.cb-net.co.uk](https://red.cb-net.co.uk) and link the Alexa skill or the Google Home action to your account. When you say "Alexa, turn on the kitchen light", the service sends the command to your Node-RED and a command node passes it into your flow. A state node sends the light's state back, so the Alexa and Google Home apps show whether it is on.
 
-# Getting Started
+The service is free to use.
 
-Using the (free to use) hosted instance you can be up and running in just a few minutes:
+## New in 0.5
 
-1. Setup an account [here](https://red.cb-net.co.uk).
-2. Once logged in, create your devices [here](https://red.cb-net.co.uk/devices).
-3. Install and configure these nodes to your Node-RED instance.
-4. Build relevant flows, see examples [here](https://red.cb-net.co.uk/docs).
+- **Check account.** The account dialog can test your username and password before you deploy.
+- **Device lists load straight away** when you choose an account, sorted by name.
+- **State updates go out at once,** instead of after a fixed one-second delay.
+- **The state node checks each message** and tells you what to fix, for example `brightness must be a whole number from 0 to 100; got 500`.
+- **More Google commands reach your flow:** mute, channels, inputs, cancelling a scene and start over.
+- **Faster failures when Node-RED is offline.** The nodes tell the service which devices they handle, so the service can answer at once instead of making Alexa or Google wait for a reply that cannot come.
+- **TLS only.** The nodes always connect with TLS and check the server's certificate.
 
-Alternatively, you can deploy your own instance of this service, follow [these instructions](https://github.com/coldfire84/node-red-alexa-home-skill-v3-web/wiki/Deploy-Your-Own).
+If you are upgrading from 0.4, read [Upgrading from 0.4](#upgrading-from-04) first. The [changelog](CHANGELOG.md) lists every change.
 
-# Supported Devices/ Capabilities
+## Requirements
 
-| Alexa Interface                             | Google Trait                | Supported Controls                                                                                                      | Example Usage               | Useful Links                                                                              |
-| ------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------- | ----------------------------------------------------------------------------------------- |
-| Brightness Control                          | Brightness                  | 0-100%, increase, reduce, dim                                                                                           | MQTT Out                    | Any MQTT-enabled bulb/ smart light                                                        |
-| Channel Control                             | Experimental (number only)  | Any number or name, i.e. 101, BBC 1, Channel 4                                                                          | HTTP Out                    | Any HTTP-enabled endpoint                                                                 |
-| Contact Sensor                              | ContactSensor               | _No commands_ Note you can also use this interface as a trigger.                                                        | N/A                         | "Alexa, is the Kitchen window open?"                                                      |
-| Color Control                               | ColorSetting                | Red, Green, Blue, Purple, Yellow etc.                                                                                   | MQTT Out                    | Any MQTT-enabled bulb/ smart light                                                        |
-| Color Temperature Control                   | ColorTemperature            | Increase, Decrease, Warm, Warm White, Incandescent, Soft White, White, Daylight, Daylight White, Cool, Cool White\*\*\* | MQTT Out                    | Any MQTT-enabled bulb/ smart light                                                        |
-| Input Control                               | Not Supported               | HDMI1, HDMI2, HDMI3, HDMI4, phono, audio1, audio2 and "chromecast"                                                      | Yamaha Music Cast Amplifier | [node-red-contrib-avr-yamaha](https://flows.nodered.org/node/node-red-contrib-avr-yamaha) |
-| Lock Control                                | Experimental                | Lock, Unlock                                                                                                            | MQTT Out                    | Any MQTT connected Lock                                                                   |
-| Motion Sensor                               | MotionSensor                | _No commands_ You can use this interface as a trigger with Alexa                                                        | N/A                         |                                                                                           |
-| Playback Control                            | Experimental                | Play, Pause, Stop, FastForward, Rewind, StartOver, Next, Previous                                                       | Kodi RPC                    | Http Response Node with [Kodi RPC Commands](https://kodi.wiki/view/JSON-RPC_API/Examples) |
-| Percentage Controller                       | Not Supported               | 0-100%, increase %, decrease %                                                                                          | HTTP Out, MQTT Out          | Fans, AC Unit                                                                             |
-| Power Control                               | OnOff                       | On, Off                                                                                                                 | MQTT Out                    | Any MQTT-enabled switch, Socket etc                                                       |
-| Scene Control                               | Scene                       | Turn On                                                                                                                 | Multiple                    | String together a number of nodes for your scene, i.e. lighting, TV on, ACR on            |
-| Speaker                                     | Experimental                | +/- volume, set to specific number, mute                                                                                | Yamaha Music Cast Amplifier | [node-red-contrib-avr-yamaha](https://flows.nodered.org/node/node-red-contrib-avr-yamaha) |
-| Speaker (Step)                              | Not Supported (use Speaker) | +/- volume, mute                                                                                                        | Yamaha Music Cast Amplifier | [node-red-contrib-avr-yamaha](https://flows.nodered.org/node/node-red-contrib-avr-yamaha) |
-| Temperature Sensor                          | Not Supported               | No commands                                                                                                             | N/A                         | View/ query temperature in any room by voice or Alexa App                                 |
-| Thermostats Control (Single set-point only) | TemperatureSetting          | Set specific temp\*\*, increase/ decrease                                                                               | MQTT Out                    | Any MQTT connected thermostat/HVAC                                                        |
+- Node-RED 4.1 or later. Node-RED 5 is recommended.
+- Node.js 22.9 or later, or Node.js 24 or later.
 
-# Further Information
+On older versions, stay on 0.4.x until you upgrade Node-RED and Node.js.
 
-Please see [Wiki](https://github.com/coldfire84/node-red-alexa-home-skill-v3-web/wiki) for additional information.
+## Install
+
+In Node-RED, open **Manage palette**, choose **Install**, search for `node-red-contrib-alexa-smart-home` and install it.
+
+Or run this in your Node-RED user directory (`~/.node-red` by default), then restart Node-RED:
+
+```sh
+npm install node-red-contrib-alexa-smart-home
+```
+
+## Set up
+
+1. [Create an account](https://red.cb-net.co.uk/help/start/account) on the service.
+2. [Add your first device](https://red.cb-net.co.uk/help/start/first-device).
+3. Link [Alexa](https://red.cb-net.co.uk/help/start/connect-alexa) or [Google Home](https://red.cb-net.co.uk/help/start/connect-google).
+4. In Node-RED, add an **alexa-smart-home-v3** node to a flow. Open it, add an account with your username and password, click **Check account**, then deploy.
+5. Build your flow. The help has [recipes](https://red.cb-net.co.uk/help/recipes) for lights, plugs, thermostats, blinds, locks and sensors.
+
+## Nodes
+
+- **alexa-smart-home-v3** (command): sends a message into your flow for each command for its device. `msg.command` is the command and `msg.payload` its value.
+- **alexa-smart-home-v3-state** (state): sends a device's state to the service. Give it `msg.payload.state`, or wire it to a command node's output.
+- **alexa-smart-home-v3-resp** (response): tells Alexa or Google whether a command worked. Use it when a command node has **Auto Acknowledge** turned off, and answer within 1 second.
+
+Each node's help in the editor lists every property.
+
+## Account settings
+
+- **Username** and **Password**: your login for the service.
+- **MQTT Hostname** and **Web API Hostname**: the service's servers. Leave them as they are.
+
+## Upgrading from 0.4
+
+Install 0.5 and restart Node-RED. Your flows, settings and credentials stay as they are. Before you upgrade, check:
+
+- **Versions.** You need Node-RED 4.1 or later and Node.js 22.9 or later.
+- **Port 8883.** The nodes now connect with TLS on port 8883 only. 0.4 fell back to unencrypted MQTT on port 1883; 0.5 never does. Make sure a firewall or proxy lets Node-RED reach port 8883.
+- **Two Google commands.** Cancelling a scene now sends `Deactivate` with `OFF`, and "start over" sends `StartOver`. Check any flow that tests `msg.command` for these.
+- **Copies of a user directory.** Each Node-RED user directory has its own install ID, kept in `.alexa-smart-home-installs.json`. Two copies started from the same directory, such as a restored backup or a cloned container, share the ID and keep taking the connection from each other. See _Troubleshooting_.
+
+## Troubleshooting
+
+- **"refused: not authorized" or "bad user name or password"**: open the account, click **Check account**, fix the username or password, and deploy.
+- **"username or password not set" or "MQTT host not set"**: open the account and fill in the missing setting.
+- **No connection after upgrading**: check that Node-RED can reach port 8883, and that its clock is right. A wrong clock makes the certificate check fail.
+- **"taken over"**: another Node-RED with the same install ID is using the account, usually a copy of this user directory. Stop the copy you do not want. To run both, stop the copy, delete `.alexa-smart-home-installs.json` in its user directory and start it again. Both will then receive every command.
+- **Alexa says a device is not responding** while **Auto Acknowledge** is off: the response node must answer within 1 second. It logs a warning when an answer is late.
+- **The app shows the wrong state**: look for a warning from the state node. It names each property it did not send and why.
+
+For more detail, set Node-RED's log level to `debug`. The [troubleshooting help](https://red.cb-net.co.uk/help/troubleshoot) covers problems on the service side.
+
+## Device types
+
+Lights (on and off, brightness, colour, white temperature), plugs and switches, thermostats, locks, blinds and fans, scenes, contact, motion and temperature sensors, and media devices (volume, channels, inputs, playback). Alexa and Google do not support every type the same way. [Device types](https://red.cb-net.co.uk/help/devices/types) shows what each one supports.
+
+## Security
+
+To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+[Apache 2.0](LICENSE).

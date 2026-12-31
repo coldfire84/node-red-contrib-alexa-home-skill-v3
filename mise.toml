@@ -1,0 +1,9 @@
+# Pinned tools for local development (CI pins its own versions).
+[tools]
+node = "24.24.0"
+gitleaks = "8.30.1"
+lefthook = "2.3.3"
+
+[tasks.setup]
+description = "Install dependencies and git hooks"
+run = ["npm ci", "lefthook install"]

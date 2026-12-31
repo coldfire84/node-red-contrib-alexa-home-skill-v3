@@ -1,0 +1,56 @@
+# Changelog
+
+## 0.5.0
+
+The nodes are rewritten in TypeScript. Node types, settings and credentials are the same, so flows made with 0.4 keep working after the upgrade.
+
+### Before you upgrade
+
+- **Node-RED 4.1 or later and Node.js 22.9 or later are required.** Node-RED 5 is recommended. On older versions, stay on 0.4.x.
+- **TLS only, on port 8883.** 0.4 tried TLS and then fell back to unencrypted MQTT on port 1883. 0.5 never uses port 1883, checks the server's certificate and host name, and ignores the transport setting saved by earlier versions. Node-RED must be able to reach port 8883.
+- **Cancelling a Google scene sends `Deactivate` with `"OFF"`.** Before, it activated the scene.
+- **"Start over" from Google sends `StartOver`.**
+- **One install ID for each user directory.** It is kept in `.alexa-smart-home-installs.json`. Two Node-RED instances started from copies of the same user directory share the ID and take the connection from each other; the nodes then show "taken over". Stop the copy you do not want, or delete that file in the copy's user directory before starting it.
+
+### Added
+
+- **Check account** in the account dialog tests the username and password before you deploy, and shows how many devices the account has or why sign-in failed. When the editor has a login, only signed-in users can use it. The password is never logged, and checks are rate-limited for each account.
+- The edit dialog of each node shows the add-in's version at the bottom, for example `Add-in version 0.5.0`, with the package name and version on hover.
+- Command and state nodes list the account's devices as soon as you choose the account, sorted by name, with a Retry button if the list cannot load.
+- While Node-RED is connected, the nodes tell the service which devices have a deployed command node, so the service can answer at once when Node-RED is offline instead of after a wait.
+- Each response includes `handledMs`, the time the flow took to answer, so a slow flow can be told apart from a slow connection.
+- The state node works out the new value after a relative command, such as "dim the light by 20%", from the last state it reported.
+- The state node checks `msg.payload.state` before sending and warns with what to fix, for example `brightness must be a whole number from 0 to 100; got 500`. It also warns once about a property that has no effect.
+- The response node warns when a manual answer comes more than 1 second after the command.
+- More Google commands reach your flow: `SetMute`, `ChangeChannel`, `SkipChannels`, `SelectInput`, `Deactivate` and `StartOver`.
+
+### Changed
+
+- State is sent only for devices on your account.
+- State updates are sent at once instead of after a fixed one-second delay. Updates within the next half second are merged.
+- After a lost connection the nodes reconnect after 5 seconds, then wait longer after each failure, up to 60 seconds. A refused connection shows the reason, for example "refused: not authorized".
+- When it fetches the device list, the add-in sends its own version, the Node-RED version and the Node.js major version. It sends no host names, file paths or other details of your system.
+- Per-message detail is logged at debug level. An error in one node no longer stops the others.
+- A command this version does not support is answered as failed at once, with a warning that names it.
+- The device list is fetched with a 10-second limit. If the fetch fails, the previous list is kept.
+- The help for each node is rewritten.
+
+### Fixed
+
+- Google volume up and down now include the number of steps.
+- The state node reports a Google fan speed as a range value, thermostat mode `HEATCOOL` as `AUTO`, and passes on `mode`.
+- For a Google command to several devices, the response node answers for the right device.
+- Devices whose IDs are not numbers can be chosen in the editor.
+- Saving an account no longer sends the stored-password placeholder as the password.
+- Saving a node while its device list cannot load no longer clears its name.
+- An account with no username, password or MQTT host no longer tries to connect, and its nodes say what is missing.
+- Malformed MQTT messages are ignored with a warning.
+- Stopping or redeploying a flow closes each account's connection cleanly.
+- The add-in no longer changes Node.js's TLS settings for the whole process.
+
+### Removed
+
+- The MQTT security setting. The nodes always use TLS.
+- The Context Store setting. The nodes keep the last state of each device in memory.
+- The **Send state only for listed devices** setting.
+- The dependencies `body-parser`, `uuid` and `semver`.

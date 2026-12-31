@@ -1,0 +1,27 @@
+# Weekly dependency updates, grouped to keep the pull requests (and CI runs)
+# few. GitHub Actions are pinned by commit; Dependabot keeps the pins current.
+# A new version is proposed only once it is a week old (cooldown), so a
+# release that is pulled soon after publishing never reaches a pull request.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    cooldown: { default-days: 7 }
+    groups:
+      development:
+        dependency-type: development
+        update-types: [minor, patch]
+      production:
+        dependency-type: production
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown: { default-days: 7 }
+    groups:
+      actions:
+        patterns: ['*']

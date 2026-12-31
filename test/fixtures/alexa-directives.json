@@ -1,0 +1,987 @@
+[
+  {
+    "label": "Activate",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.SceneController",
+          "name": "Activate",
+          "payloadVersion": "3",
+          "messageId": "msg-Activate"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "ON"
+    }
+  },
+  {
+    "label": "AdjustBrightness",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.BrightnessController",
+          "name": "AdjustBrightness",
+          "payloadVersion": "3",
+          "messageId": "msg-AdjustBrightness"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "brightnessDelta": -25
+        }
+      }
+    },
+    "expected": {
+      "payload": -25
+    }
+  },
+  {
+    "label": "AdjustPercentage",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PercentageController",
+          "name": "AdjustPercentage",
+          "payloadVersion": "3",
+          "messageId": "msg-AdjustPercentage"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "percentageDelta": 10
+        }
+      }
+    },
+    "expected": {
+      "payload": 10
+    }
+  },
+  {
+    "label": "AdjustRangeValue",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.RangeController",
+          "name": "AdjustRangeValue",
+          "payloadVersion": "3",
+          "messageId": "msg-AdjustRangeValue"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "rangeValueDelta": 2,
+          "rangeValueDeltaDefault": false
+        }
+      }
+    },
+    "expected": {
+      "payload": 2
+    }
+  },
+  {
+    "label": "AdjustTargetTemperature",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ThermostatController",
+          "name": "AdjustTargetTemperature",
+          "payloadVersion": "3",
+          "messageId": "msg-AdjustTargetTemperature"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "targetSetpointDelta": {
+            "value": 2,
+            "scale": "CELSIUS"
+          }
+        }
+      }
+    },
+    "expected": {
+      "payload": 2,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "AdjustVolume (StepSpeaker)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.StepSpeaker",
+          "name": "AdjustVolume",
+          "payloadVersion": "3",
+          "messageId": "msg-AdjustVolume-StepSpeaker"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "volumeSteps": 5
+        }
+      }
+    },
+    "expected": {
+      "payload": 5
+    }
+  },
+  {
+    "label": "AdjustVolume (Speaker)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.Speaker",
+          "name": "AdjustVolume",
+          "payloadVersion": "3",
+          "messageId": "msg-AdjustVolume-Speaker"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "volume": -10,
+          "volumeDefault": false
+        }
+      }
+    },
+    "expected": {
+      "payload": -10
+    }
+  },
+  {
+    "label": "ChangeChannel (number)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ChannelController",
+          "name": "ChangeChannel",
+          "payloadVersion": "3",
+          "messageId": "msg-ChangeChannel-number"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "channel": {
+            "number": "101"
+          },
+          "channelMetadata": {}
+        }
+      }
+    },
+    "expected": {
+      "payload": "101"
+    }
+  },
+  {
+    "label": "ChangeChannel (name)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ChannelController",
+          "name": "ChangeChannel",
+          "payloadVersion": "3",
+          "messageId": "msg-ChangeChannel-name"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "channel": {},
+          "channelMetadata": {
+            "name": "BBC 1"
+          }
+        }
+      }
+    },
+    "expected": {
+      "payload": "BBC 1"
+    }
+  },
+  {
+    "label": "ChangeChannel (call sign)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ChannelController",
+          "name": "ChangeChannel",
+          "payloadVersion": "3",
+          "messageId": "msg-ChangeChannel-25"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "channel": {
+            "callSign": "WKCTS-TV"
+          },
+          "channelMetadata": {}
+        }
+      }
+    },
+    "expected": {
+      "payload": "WKCTS-TV"
+    }
+  },
+  {
+    "label": "Deactivate",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.SceneController",
+          "name": "Deactivate",
+          "payloadVersion": "3",
+          "messageId": "msg-Deactivate-10"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "OFF"
+    }
+  },
+  {
+    "label": "DecreaseColorTemperature",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ColorTemperatureController",
+          "name": "DecreaseColorTemperature",
+          "payloadVersion": "3",
+          "messageId": "msg-DecreaseColorTemperature"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "DecreaseColorTemperature"
+    }
+  },
+  {
+    "label": "FastForward",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "FastForward",
+          "payloadVersion": "3",
+          "messageId": "msg-FastForward"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "FastForward"
+    }
+  },
+  {
+    "label": "IncreaseColorTemperature",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ColorTemperatureController",
+          "name": "IncreaseColorTemperature",
+          "payloadVersion": "3",
+          "messageId": "msg-IncreaseColorTemperature"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "IncreaseColorTemperature"
+    }
+  },
+  {
+    "label": "Lock",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.LockController",
+          "name": "Lock",
+          "payloadVersion": "3",
+          "messageId": "msg-Lock"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Lock"
+    }
+  },
+  {
+    "label": "Next",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "Next",
+          "payloadVersion": "3",
+          "messageId": "msg-Next"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Next"
+    }
+  },
+  {
+    "label": "Pause",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "Pause",
+          "payloadVersion": "3",
+          "messageId": "msg-Pause"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Pause"
+    }
+  },
+  {
+    "label": "Play",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "Play",
+          "payloadVersion": "3",
+          "messageId": "msg-Play"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Play"
+    }
+  },
+  {
+    "label": "Previous",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "Previous",
+          "payloadVersion": "3",
+          "messageId": "msg-Previous"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Previous"
+    }
+  },
+  {
+    "label": "Rewind",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "Rewind",
+          "payloadVersion": "3",
+          "messageId": "msg-Rewind"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Rewind"
+    }
+  },
+  {
+    "label": "SelectInput",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.InputController",
+          "name": "SelectInput",
+          "payloadVersion": "3",
+          "messageId": "msg-SelectInput"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "input": "HDMI1"
+        }
+      }
+    },
+    "expected": {
+      "payload": "HDMI1"
+    }
+  },
+  {
+    "label": "SetBrightness",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.BrightnessController",
+          "name": "SetBrightness",
+          "payloadVersion": "3",
+          "messageId": "msg-SetBrightness"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "brightness": 75
+        }
+      }
+    },
+    "expected": {
+      "payload": 75
+    }
+  },
+  {
+    "label": "SetColor",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ColorController",
+          "name": "SetColor",
+          "payloadVersion": "3",
+          "messageId": "msg-SetColor"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "color": {
+            "hue": 350.5,
+            "saturation": 0.7138,
+            "brightness": 0.6524
+          }
+        }
+      }
+    },
+    "expected": {
+      "payload": {
+        "hue": 350.5,
+        "saturation": 0.7138,
+        "brightness": 0.6524
+      }
+    }
+  },
+  {
+    "label": "SetColorTemperature",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ColorTemperatureController",
+          "name": "SetColorTemperature",
+          "payloadVersion": "3",
+          "messageId": "msg-SetColorTemperature"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "colorTemperatureInKelvin": 5000
+        }
+      }
+    },
+    "expected": {
+      "payload": 5000
+    }
+  },
+  {
+    "label": "SetMode",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ModeController",
+          "name": "SetMode",
+          "payloadVersion": "3",
+          "messageId": "msg-SetMode"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "mode": "Wash.Cycle"
+        }
+      }
+    },
+    "expected": {
+      "payload": "Wash.Cycle"
+    }
+  },
+  {
+    "label": "SetMute (true)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.Speaker",
+          "name": "SetMute",
+          "payloadVersion": "3",
+          "messageId": "msg-SetMute-true"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "mute": true
+        }
+      }
+    },
+    "expected": {
+      "payload": "ON"
+    }
+  },
+  {
+    "label": "SetMute (false)",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.Speaker",
+          "name": "SetMute",
+          "payloadVersion": "3",
+          "messageId": "msg-SetMute-false"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "mute": false
+        }
+      }
+    },
+    "expected": {
+      "payload": "OFF"
+    }
+  },
+  {
+    "label": "SetPercentage",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PercentageController",
+          "name": "SetPercentage",
+          "payloadVersion": "3",
+          "messageId": "msg-SetPercentage"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "percentage": 74
+        }
+      }
+    },
+    "expected": {
+      "payload": 74
+    }
+  },
+  {
+    "label": "SetRangeValue",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.RangeController",
+          "name": "SetRangeValue",
+          "payloadVersion": "3",
+          "messageId": "msg-SetRangeValue"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "rangeValue": 7
+        }
+      }
+    },
+    "expected": {
+      "payload": 7
+    }
+  },
+  {
+    "label": "SetTargetTemperature",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ThermostatController",
+          "name": "SetTargetTemperature",
+          "payloadVersion": "3",
+          "messageId": "msg-SetTargetTemperature"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "targetSetpoint": {
+            "value": 21,
+            "scale": "CELSIUS"
+          }
+        }
+      }
+    },
+    "expected": {
+      "payload": 21,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "SetThermostatMode",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ThermostatController",
+          "name": "SetThermostatMode",
+          "payloadVersion": "3",
+          "messageId": "msg-SetThermostatMode"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "thermostatMode": {
+            "value": "HEAT"
+          }
+        }
+      }
+    },
+    "expected": {
+      "payload": "HEAT"
+    }
+  },
+  {
+    "label": "SetVolume",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.Speaker",
+          "name": "SetVolume",
+          "payloadVersion": "3",
+          "messageId": "msg-SetVolume"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "volume": 50
+        }
+      }
+    },
+    "expected": {
+      "payload": 50
+    }
+  },
+  {
+    "label": "SkipChannels",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.ChannelController",
+          "name": "SkipChannels",
+          "payloadVersion": "3",
+          "messageId": "msg-SkipChannels-12"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {
+          "channelCount": 1
+        }
+      }
+    },
+    "expected": {
+      "payload": 1
+    }
+  },
+  {
+    "label": "StartOver",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "StartOver",
+          "payloadVersion": "3",
+          "messageId": "msg-StartOver"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "StartOver"
+    }
+  },
+  {
+    "label": "Stop",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PlaybackController",
+          "name": "Stop",
+          "payloadVersion": "3",
+          "messageId": "msg-Stop"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Stop"
+    }
+  },
+  {
+    "label": "TurnOff",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PowerController",
+          "name": "TurnOff",
+          "payloadVersion": "3",
+          "messageId": "msg-TurnOff"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "OFF"
+    }
+  },
+  {
+    "label": "TurnOn",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.PowerController",
+          "name": "TurnOn",
+          "payloadVersion": "3",
+          "messageId": "msg-TurnOn"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "ON"
+    }
+  },
+  {
+    "label": "Unlock",
+    "message": {
+      "directive": {
+        "header": {
+          "namespace": "Alexa.LockController",
+          "name": "Unlock",
+          "payloadVersion": "3",
+          "messageId": "msg-Unlock"
+        },
+        "endpoint": {
+          "scope": {
+            "type": "BearerToken"
+          },
+          "endpointId": "42",
+          "cookie": {}
+        },
+        "payload": {}
+      }
+    },
+    "expected": {
+      "payload": "Unlock"
+    }
+  }
+]
