@@ -203,6 +203,7 @@ export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}mute`]: fields({ mute: flag }),
   [`${GOOGLE}OnOff`]: fields({ on: flag }),
   [`${GOOGLE}OpenClose`]: fields({ openPercent: anyNumber }),
+  [`${GOOGLE}OpenCloseRelative`]: fields({ openRelativePercent: anyNumber }),
   [`${GOOGLE}relativeChannel`]: fields({ relativeChannelChange: anyNumber }),
   [`${GOOGLE}selectChannel`]: fields({
     channelCode: optional(text),

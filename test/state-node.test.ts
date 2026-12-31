@@ -143,6 +143,22 @@ describe('publishing', () => {
     5000,
   );
 
+  it('reports Google "open the blind a bit more" as the new rangeValue', async () => {
+    const { client, state } = await setup();
+    state.receive({ payload: { state: { rangeValue: 40 } } });
+    await settle();
+    client.deliver(
+      'command/user/42',
+      googleExecution('OpenCloseRelative', { openRelativePercent: 5 }),
+    );
+    await settle();
+    expect(
+      statePublishes(client).map(
+        (report) => (report.message as { payload: unknown }).payload,
+      ),
+    ).toEqual([{ state: { rangeValue: 40 } }, { state: { rangeValue: 45 } }]);
+  }, 5000);
+
   it('sends nothing for Google thermostat mode "on" and warns once', async () => {
     const { client, state } = await setup();
     const warn = vi.spyOn(state, 'warn');

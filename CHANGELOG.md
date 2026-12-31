@@ -2,6 +2,10 @@
 
 ## 0.5.1
 
+### Added
+
+- "Open the blind a bit more" and "close it 10% more" from Google reach your flow. Google's `OpenCloseRelative` comes as `AdjustRangeValue` with the change in `msg.payload`, for example `5` or `-10`, the same as Alexa's "raise the blind". The state node adds the change to the last `rangeValue` it reported. Before, the command was answered as not supported.
+
 ### Fixed
 
 - "Turn the heating on" from Google no longer makes the state node warn that `"ON"` is not a valid `thermostatMode`. Google sends `on` to restore the previous mode. The command node still passes it on as `SetThermostatMode` with `"ON"`. The state node sends no state for it and warns once that the flow should send the mode the device is in. A flow that sends `thermostatMode: "ON"` itself is told the same.

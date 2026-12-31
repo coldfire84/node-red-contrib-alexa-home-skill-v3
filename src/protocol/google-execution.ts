@@ -148,6 +148,17 @@ function setInput(params: unknown): CommandFields | undefined {
     : undefined;
 }
 
+/**
+ * "Open the blind a bit more": Google's openRelativePercent, -100 to 100,
+ * as the change of an Alexa AdjustRangeValue, the way OpenClose's
+ * openPercent is SetRangeValue. The state node adds it to the last
+ * rangeValue it reported.
+ */
+const openCloseRelative = numberParam(
+  'openRelativePercent',
+  'AdjustRangeValue',
+);
+
 const GOOGLE = 'action.devices.commands.';
 
 const GOOGLE_EXECUTIONS: ReadonlyMap<string, ExecutionRow> = new Map(
@@ -167,6 +178,7 @@ const GOOGLE_EXECUTIONS: ReadonlyMap<string, ExecutionRow> = new Map(
       ['mute', onOffParam('mute', 'SetMute', 'SetMute')],
       ['OnOff', onOffParam('on', 'TurnOn', 'TurnOff')],
       ['OpenClose', numberParam('openPercent', 'SetRangeValue')],
+      ['OpenCloseRelative', openCloseRelative],
       ['relativeChannel', numberParam('relativeChannelChange', 'SkipChannels')],
       ['selectChannel', selectChannel],
       ['SetFanSpeed', setFanSpeed],

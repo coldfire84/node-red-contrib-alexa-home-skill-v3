@@ -583,6 +583,58 @@
     }
   },
   {
+    "label": "OpenCloseRelative (open more)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.OpenCloseRelative",
+            "params": {
+              "openRelativePercent": 5
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustRangeValue",
+      "payload": 5
+    }
+  },
+  {
+    "label": "OpenCloseRelative (close more)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.OpenCloseRelative",
+            "params": {
+              "openRelativePercent": -10
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustRangeValue",
+      "payload": -10
+    }
+  },
+  {
     "label": "relativeChannel",
     "message": {
       "requestId": "req-1",
