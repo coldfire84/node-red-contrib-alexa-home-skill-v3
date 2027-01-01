@@ -6,6 +6,13 @@ You set up your devices on the hosted service at [red.cb-net.co.uk](https://red.
 
 The service is free to use.
 
+## New in 0.6
+
+- **Humidity.** Send `humidity` to the state node for temperature sensors and thermostats.
+- **Relative commands work straight after a deploy.** The state node keeps each device's last state across deploys, and after Node-RED starts it picks up the last state the service holds, so "brighter" or "raise the blind" is reported.
+- **Google thermostat setpoints come in the thermostat's own scale,** with `msg.temperatureScale` to match.
+- **Google is told a command was accepted** when the command node answers it by itself, and the state your flow reports follows.
+
 ## New in 0.5.1
 
 - **One state node for many devices.** Tick **Device from message** and the state node reports the device named in `msg.endpointId`.
@@ -52,7 +59,7 @@ npm install node-red-contrib-alexa-smart-home
 ## Nodes
 
 - **alexa-smart-home-v3** (command): sends a message into your flow for each command for its device. `msg.command` is the command, `msg.payload` its value and `msg.assistant` the assistant that sent it, `"alexa"` or `"google"`.
-- **alexa-smart-home-v3-state** (state): sends a device's state to the service. Give it `msg.payload.state`, or wire it to a command node's output. With **Device from message** ticked, it reports the device named in `msg.endpointId` (or `msg._endpointId` from a command node), so one node can report many devices.
+- **alexa-smart-home-v3-state** (state): sends a device's state to the service. Give it `msg.payload.state`, or wire it to a command node's output. With **Device from message** ticked, it reports the device named in `msg.endpointId` (or `msg._endpointId` from a command node), so one node can report many devices. It keeps each device's last state in memory across deploys, and writes nothing to disk.
 - **alexa-smart-home-v3-resp** (response): tells Alexa or Google whether a command worked. Use it when a command node has **Auto Acknowledge** turned off, and answer within 1 second.
 
 Each node's help in the editor lists every property.
@@ -84,7 +91,7 @@ For more detail, set Node-RED's log level to `debug`. The [troubleshooting help]
 
 ## Device types
 
-Lights (on and off, brightness, colour, white temperature), plugs and switches, thermostats, locks, blinds and fans, scenes, contact, motion and temperature sensors, and media devices (volume, channels, inputs, playback). Alexa and Google do not support every type the same way. [Device types](https://red.cb-net.co.uk/help/devices/types) shows what each one supports.
+Lights (on and off, brightness, colour, white temperature), plugs and switches, thermostats, locks, blinds and fans, scenes, contact, motion, temperature and humidity sensors, and media devices (volume, channels, inputs, playback). Alexa and Google do not support every type the same way. [Device types](https://red.cb-net.co.uk/help/devices/types) shows what each one supports.
 
 ## Security
 
