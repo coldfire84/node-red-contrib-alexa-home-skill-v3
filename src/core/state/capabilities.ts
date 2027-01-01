@@ -35,6 +35,27 @@ const CAPABILITY_PROPERTIES: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
+/**
+ * The capabilities above that only report: Alexa and Google send no
+ * command for them. Any other capability, known here or not, takes one.
+ */
+const REPORT_ONLY: ReadonlySet<string> = new Set([
+  'ContactSensor',
+  'HumiditySensor',
+  'MotionSensor',
+  'TemperatureSensor',
+]);
+
+/**
+ * Whether a device with these capabilities takes commands: true when any
+ * of them is not report-only, and when they are not known.
+ */
+export const takesCommands = (
+  capabilities: readonly string[] | undefined,
+): boolean =>
+  capabilities === undefined ||
+  capabilities.some((capability) => !REPORT_ONLY.has(capability));
+
 /** The capabilities that cover a state property, in a stable order. */
 function capabilitiesFor(property: string): string[] {
   return Object.entries(CAPABILITY_PROPERTIES)

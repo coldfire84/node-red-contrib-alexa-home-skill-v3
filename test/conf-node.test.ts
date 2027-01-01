@@ -535,7 +535,14 @@ describe('device list and admin endpoints', () => {
     ]);
     expect(response.body).toMatchObject({
       connection: 'connected',
-      devices: [{ endpointId: '42', name: 'Kitchen Light', type: 'LIGHT' }],
+      devices: [
+        {
+          endpointId: '42',
+          name: 'Kitchen Light',
+          type: 'LIGHT',
+          takesCommands: true,
+        },
+      ],
       kept: [],
     });
   });

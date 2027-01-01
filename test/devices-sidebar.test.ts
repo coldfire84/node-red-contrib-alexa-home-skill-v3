@@ -215,10 +215,16 @@ const kept = (endpointId: string, extra = {}) => ({
   fromServiceOnly: false,
   ...extra,
 });
-const device = (endpointId: string, name: string, type = 'LIGHT') => ({
+const device = (
+  endpointId: string,
+  name: string,
+  type = 'LIGHT',
+  takesCommands = true,
+) => ({
   endpointId,
   name,
   type,
+  takesCommands,
 });
 
 /** The editor smoke's fixture: 6 devices here, 3 elsewhere, 1 problem. */
@@ -314,6 +320,23 @@ describe('the rows', () => {
     expect(problems).toHaveLength(1);
     expect(missing).toStrictEqual([{ id: 'c12', name: 'Porch light' }]);
   });
+
+  it.each([
+    ['a sensor that only reports', false, ['ok', undefined]],
+    ['a thermostat', true, ['warn', 'reason.noCommandNode']],
+    ['a light with a motion sensor', true, ['warn', 'reason.noCommandNode']],
+  ])(
+    'with a state node and no command node, %s is marked %j',
+    (_name, takesCommands, expected) => {
+      const usage = model.usageOf([state('s1', '1')], ACCOUNT);
+      const row = model.rowOf(
+        device('1', 'Device', 'LIGHT', takesCommands),
+        usage,
+        kept('1'),
+      );
+      expect([row.mark, row.reason?.key]).toStrictEqual(expected);
+    },
+  );
 
   it('matches every spelling of a device ID', () => {
     const usage = model.usageOf([command('c1', '007')], ACCOUNT);

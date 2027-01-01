@@ -6,12 +6,17 @@
  * read when the sidebar opens, on Refresh and when the status shows a
  * change) adds the devices on the list and what is kept of their state, as
  * names, times and counts, at most MAX_DEVICE_ROWS of each. Of each list
- * entry only its endpoint ID, name and first display category leave the
- * runtime: never its capabilities, cookie or the service's stored state.
+ * entry only its endpoint ID, name, first display category and whether it
+ * takes commands leave the runtime: never its capabilities, cookie or the
+ * service's stored state.
  * Times are the runtime clock's, with `now` from the same clock, so the
  * editor can say "4 min ago" without trusting the browser's clock. Pure.
  */
 import type { SessionOverview } from '../core/session/types.js';
+import {
+  entryCapabilities,
+  takesCommands,
+} from '../core/state/capabilities.js';
 import type { KeptSummary } from '../core/state/state-summary.js';
 
 /** The most devices, and kept states, one overview lists. */
@@ -23,6 +28,8 @@ interface OverviewDevice {
   readonly name: string;
   /** The first display category, for example LIGHT; '' when none. */
   readonly type: string;
+  /** False for a device that only reports, such as a sensor. */
+  readonly takesCommands: boolean;
 }
 
 export interface DevicesStatus extends Omit<
@@ -66,7 +73,14 @@ function overviewDevices(list: unknown): OverviewDevice[] {
     if (endpointId === '') return [];
     const categories = entry.displayCategories;
     const type = Array.isArray(categories) ? asText(categories[0]) : '';
-    return [{ endpointId, name: asText(entry.friendlyName), type }];
+    return [
+      {
+        endpointId,
+        name: asText(entry.friendlyName),
+        type,
+        takesCommands: takesCommands(entryCapabilities(entry)),
+      },
+    ];
   });
 }
 

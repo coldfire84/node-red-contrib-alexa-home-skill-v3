@@ -5,6 +5,7 @@ import { summariseStates } from '../../../src/core/state/state-summary.js';
 import { createSessionStats } from '../../../src/core/session/stats.js';
 import { MAX_DEVICE_ROWS } from '../../../src/nodes/devices-overview.js';
 import { STATUS_REUSE_MS } from '../../../src/nodes/devices-routes.js';
+import { discoveryEndpoint } from '../../fixtures/devices.js';
 import type { SendNowResult } from '../../../src/core/session/types.js';
 import {
   MAX_IN_FLIGHT,
@@ -125,8 +126,13 @@ describe('Devices sidebar routes', () => {
         stats: STATS,
         // By name.
         devices: [
-          { endpointId: '13', name: 'Lock', type: '' },
-          { endpointId: '12', name: 'Porch light', type: 'LIGHT' },
+          { endpointId: '13', name: 'Lock', type: '', takesCommands: true },
+          {
+            endpointId: '12',
+            name: 'Porch light',
+            type: 'LIGHT',
+            takesCommands: true,
+          },
         ],
         kept: [
           {
@@ -144,6 +150,33 @@ describe('Devices sidebar routes', () => {
     for (const canary of [PASSWORD, READING, 'UNLOCKED', 'porch']) {
       expect(text).not.toContain(canary);
     }
+  });
+
+  it('says which devices take commands, from their capabilities', async () => {
+    const { overview } = setUp(undefined, undefined, [
+      discoveryEndpoint('1', 'Hall sensor', [
+        'TemperatureSensor',
+        'HumiditySensor',
+      ]),
+      discoveryEndpoint('2', 'Thermostat', [
+        'ThermostatController',
+        'TemperatureSensor',
+      ]),
+      discoveryEndpoint('3', 'Lamp with sensor', [
+        'PowerController',
+        'MotionSensor',
+      ]),
+    ]);
+    const body = (await overview('a')).body as {
+      devices: { name: string; takesCommands: boolean }[];
+    };
+    expect(
+      body.devices.map(({ name, takesCommands }) => [name, takesCommands]),
+    ).toStrictEqual([
+      ['Hall sensor', false],
+      ['Lamp with sensor', true],
+      ['Thermostat', true],
+    ]);
   });
 
   it('answers an overview without a list yet', async () => {

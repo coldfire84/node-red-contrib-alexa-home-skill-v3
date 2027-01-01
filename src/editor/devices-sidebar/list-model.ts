@@ -77,10 +77,13 @@ const isReported = (kept: Kept | undefined): boolean =>
 /** The mark and the reason of a device, from what can be acted on. */
 function markOf(
   usage: Usage,
-  id: string,
+  device: Pick<Row, 'id' | 'device'>,
   kept: Kept | undefined,
 ): Pick<Row, 'mark' | 'reason'> {
-  if (usage.states.has(id) && !usage.commands.has(id)) {
+  const { id } = device;
+  // A device that only reports, such as a sensor, needs no command node.
+  const hasCommands = device.device.takesCommands;
+  if (hasCommands && usage.states.has(id) && !usage.commands.has(id)) {
     return { mark: 'warn', reason: { key: 'reason.noCommandNode' } };
   }
   if (kept?.fromServiceOnly === true) {
@@ -107,7 +110,13 @@ function rowOf(
   const id = canonicalId(device.endpointId);
   const isOnBridge =
     usage.commands.has(id) || usage.states.has(id) || isReported(kept);
-  return { device, id, kept, isOnBridge, ...markOf(usage, id, kept) };
+  return {
+    device,
+    id,
+    kept,
+    isOnBridge,
+    ...markOf(usage, { id, device }, kept),
+  };
 }
 
 const byDeviceName = (left: Row, right: Row): number =>

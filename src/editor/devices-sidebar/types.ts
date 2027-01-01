@@ -46,6 +46,8 @@ interface ListedDevice {
   readonly endpointId: string;
   readonly name: string;
   readonly type: string;
+  /** False for a device that only reports: it needs no command node. */
+  readonly takesCommands: boolean;
 }
 
 interface Kept {
