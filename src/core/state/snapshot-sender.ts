@@ -14,7 +14,8 @@
  * left out (the device's other properties are still sent): the drain never
  * sends an older value after a newer one. Only known values are sent: the
  * *Delta changes are not state (device-state.ts), and of those only the ones
- * the session replays (see SnapshotDependencies.replays).
+ * the session replays (see SnapshotDependencies.replays), or for a Send
+ * now, every value a flow reported (SnapshotDependencies.resends).
  */
 import type { StateUpdate } from '../model.js';
 import type { Clock, Logger } from '../ports.js';
@@ -28,6 +29,23 @@ export const SNAPSHOT_GAP_MS = 50;
 /** The longest random wait before a drain starts. */
 export const RECOVERY_JITTER_MS = 30_000;
 
+/**
+ * The shortest time from a drain's first message to a drain the user asks
+ * for (Send now): no more often than reconnects can already send, so the
+ * same as RECOVERY_JITTER_MS. A drain that sends nothing starts none.
+ */
+export const SEND_NOW_COOLDOWN_MS = 30_000;
+
+/**
+ * How long a drain waits before it starts: RECOVERY_WAIT, a random time of
+ * up to RECOVERY_JITTER_MS, spreads the add-ins that recover together and
+ * sends what the session replays; NO_WAIT is for one user's click (Send
+ * now) and sends every value a flow reported.
+ */
+export const RECOVERY_WAIT = 'recovery';
+export const NO_WAIT = 'none';
+type DrainWait = typeof RECOVERY_WAIT | typeof NO_WAIT;
+
 export interface SnapshotSender {
   /**
    * The connection went: stops the drain and forgets what was sent live on
@@ -40,10 +58,23 @@ export interface SnapshotSender {
   /** Adds devices to the pending set; each is in it once. */
   add(devices: Iterable<string>): void;
   /**
-   * Starts the drain after one random wait, unless it is waiting or
-   * running already (it then takes the added devices in turn).
+   * Starts the drain after the wait, unless it is waiting or running
+   * already (it then takes the added devices in turn).
    */
-  arm(): void;
+  arm(wait: DrainWait): void;
+  /** Whether a drain is waiting or running. */
+  isBusy(): boolean;
+  /** Whether a drain waits to start (the random wait): nothing sent yet. */
+  isWaiting(): boolean;
+  /** How many devices are pending. */
+  pendingCount(): number;
+  /** The pending devices a drain of this kind would send, in order. */
+  sendable(wait: DrainWait): string[];
+  /**
+   * When the last drain that sent anything sent its first message (clock
+   * milliseconds), kept when the drain is stopped; -Infinity before any.
+   */
+  firstSentAt(): number;
   /** Stops the wait or the drain; the pending devices stay pending. */
   cancel(): void;
   /** Forgets what was sent live, so the drain sends it too. */
@@ -91,24 +122,35 @@ function staleAfter(properties: Iterable<string>): Set<string> {
 
 /**
  * The device's known state without what live messages have sent since the
- * snapshot started, or undefined when nothing is left.
+ * snapshot started; empty when nothing is left.
  */
-function snapshotOf(
-  { states, newId, replays }: SnapshotDependencies,
+function sendableState(
+  { states }: SnapshotDependencies,
   live: Pick<ReturnType<typeof createLiveLog>, 'since'>,
   endpointId: string,
-): StateUpdate | undefined {
+  isSent: ValueRule,
+): Record<string, unknown> {
   const known = Object.entries(states.deviceState(endpointId) ?? {}).filter(
-    ([name, sample]) => replays(endpointId, name, sample),
+    ([name, sample]) => isSent(endpointId, name, sample),
   );
   const stale = staleAfter(live.since(endpointId));
-  const state = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(snapshotState(Object.fromEntries(known))).filter(
       ([name]) => !stale.has(name),
     ),
   );
+}
+
+/** The device's snapshot message, or undefined when nothing is left. */
+function snapshotOf(
+  dependencies: SnapshotDependencies,
+  live: Pick<ReturnType<typeof createLiveLog>, 'since'>,
+  endpointId: string,
+  isSent: ValueRule,
+): StateUpdate | undefined {
+  const state = sendableState(dependencies, live, endpointId, isSent);
   if (Object.keys(state).length === 0) return undefined;
-  return { messageId: newId(), endpointId, state };
+  return { messageId: dependencies.newId(), endpointId, state };
 }
 
 /** The properties sent live for each device since the mask was reset. */
@@ -144,6 +186,13 @@ function takeNext(
   return undefined;
 }
 
+/** Whether a device's known value is sent. */
+type ValueRule = (
+  endpointId: string,
+  property: string,
+  value: SampledValue,
+) => boolean;
+
 /** What the snapshot sender needs. */
 interface SnapshotDependencies {
   readonly clock: Clock;
@@ -156,15 +205,86 @@ interface SnapshotDependencies {
    * Whether a device's known value is sent: a session that took over the
    * store of an earlier one never sends again what that one sent.
    */
-  readonly replays: (
-    endpointId: string,
-    property: string,
-    value: SampledValue,
-  ) => boolean;
-  readonly publishState: (update: StateUpdate, deviceName: unknown) => void;
+  readonly replays: ValueRule;
+  /**
+   * Whether a Send now sends a known value: every value a flow reported,
+   * carried over from a deploy or not, never one restored from the service.
+   */
+  readonly resends: ValueRule;
+  /** Publishes; false when the update was not sent (the device gate). */
+  readonly publishState: (update: StateUpdate, deviceName: unknown) => boolean;
   readonly isConnected: () => boolean;
   /** Whether state may be sent now: connected, and the service available. */
   readonly maySend: () => boolean;
+}
+
+/** Counts what a drain sends, and notes when it sent its first message. */
+function createDrainRecord(clock: Clock, log: Logger) {
+  let sent = 0;
+  let firstSentAt = Number.NEGATIVE_INFINITY;
+  return {
+    started: (): void => {
+      sent = 0;
+    },
+    sentOne: (): void => {
+      if (sent === 0) firstSentAt = clock.now();
+      sent += 1;
+    },
+    ended: (): void => {
+      if (sent > 0)
+        log.debug(`Sent the known state of ${String(sent)} device(s)`);
+    },
+    firstSentAt: (): number => firstSentAt,
+  };
+}
+
+/** The wait before a drain starts. */
+const delayBefore = (wait: DrainWait, random: () => number): number =>
+  wait === NO_WAIT ? 0 : Math.round(random() * RECOVERY_JITTER_MS);
+
+/** Whether a device has known state for the drain to send. */
+const hasSendable =
+  (
+    dependencies: SnapshotDependencies,
+    live: Pick<ReturnType<typeof createLiveLog>, 'since'>,
+    wait: DrainWait,
+  ) =>
+  (endpointId: string): boolean => {
+    const isSent = ruleFor(dependencies, wait);
+    return (
+      Object.keys(sendableState(dependencies, live, endpointId, isSent))
+        .length > 0
+    );
+  };
+
+/** The values a drain of this kind sends. */
+const ruleFor = (
+  { replays, resends }: SnapshotDependencies,
+  wait: DrainWait,
+): ValueRule => (wait === NO_WAIT ? resends : replays);
+
+/** The drain's timer: its random wait, then the gap between messages. */
+function createDrainTimer(clock: Clock) {
+  let stop: (() => void) | undefined;
+  let isWaiting = false;
+  return {
+    /** Runs `run` after delayMs; isWait marks the wait before a drain. */
+    set(delayMs: number, run: () => void, isWait = false): void {
+      isWaiting = isWait;
+      stop = clock.after(delayMs, () => {
+        stop = undefined;
+        isWaiting = false;
+        run();
+      });
+    },
+    stop(): void {
+      stop?.();
+      stop = undefined;
+      isWaiting = false;
+    },
+    isBusy: (): boolean => stop !== undefined,
+    isWaiting: (): boolean => isWaiting,
+  };
 }
 
 export function createSnapshotSender(
@@ -175,51 +295,49 @@ export function createSnapshotSender(
   /** In the order added: a Set keeps it, and each device once. */
   const pending = new Set<string>();
   const live = createLiveLog();
-  let sent = 0;
-  let stopTimer: (() => void) | undefined;
-
-  function cancel(): void {
-    stopTimer?.();
-    stopTimer = undefined;
-  }
+  const record = createDrainRecord(clock, log);
+  const timer = createDrainTimer(clock);
+  let isSent = dependencies.replays; // the rule of the drain waiting or running
 
   /** Sends the next pending device with a known state, then waits the gap. */
   function next(): void {
-    stopTimer = undefined;
     if (!maySend()) return;
     const update = takeNext(pending, (endpointId) =>
-      snapshotOf(dependencies, live, endpointId),
+      snapshotOf(dependencies, live, endpointId, isSent),
     );
-    if (update) {
-      publishState(update, update.endpointId);
-      sent += 1;
-    }
-    if (pending.size > 0) {
-      stopTimer = clock.after(SNAPSHOT_GAP_MS, next);
-    } else if (sent > 0) {
-      log.debug(`Sent the known state of ${String(sent)} device(s)`);
-    }
+    if (update && publishState(update, update.endpointId)) record.sentOne();
+    if (pending.size > 0) timer.set(SNAPSHOT_GAP_MS, next);
+    else record.ended();
   }
 
   return {
     disconnected() {
-      cancel();
+      timer.stop();
       live.reset();
     },
     add(devices) {
       for (const device of devices) pending.add(device);
     },
-    arm() {
-      if (stopTimer !== undefined || pending.size === 0) return;
-      sent = 0;
-      const wait = Math.round(random() * RECOVERY_JITTER_MS);
-      if (wait === 0) next();
-      else stopTimer = clock.after(wait, next);
+    arm(wait) {
+      if (timer.isBusy() || pending.size === 0) return;
+      isSent = ruleFor(dependencies, wait);
+      record.started();
+      const delay = delayBefore(wait, random);
+      if (delay === 0) next();
+      else timer.set(delay, next, true);
     },
-    cancel,
+    isBusy: timer.isBusy,
+    isWaiting: timer.isWaiting,
+    pendingCount: () => pending.size,
+    sendable: (wait) =>
+      [...pending].filter(hasSendable(dependencies, live, wait)),
+    firstSentAt: record.firstSentAt,
+    cancel: () => {
+      timer.stop();
+    },
     resetLive: live.reset,
     clear() {
-      cancel();
+      timer.stop();
       pending.clear();
     },
     liveSent(endpointId, properties) {

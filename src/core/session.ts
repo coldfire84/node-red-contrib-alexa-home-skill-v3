@@ -5,16 +5,22 @@
  */
 import type { ConnectPlan } from './model.js';
 import type { DeviceDirectory, Transport } from './ports.js';
-import type { AccountSession, SessionDependencies } from './session/types.js';
+import type {
+  AccountSession,
+  SessionDependencies,
+  SessionOverview,
+} from './session/types.js';
 import type { DeviceStates } from './state/device-state.js';
+import { summariseStates } from './state/state-summary.js';
 import { createMembers, type Members } from './session/commands.js';
 import {
   createRefusalNote,
   startTransport,
   createClosing,
 } from './session/connection.js';
-import { createStatusBoard } from './session/status.js';
+import { createStatusBoard, missingMembers } from './session/status.js';
 import { createPublishing } from './session/state-publishing.js';
+import { createSessionStats, type SessionStats } from './session/stats.js';
 
 export type {
   AccountSession,
@@ -160,12 +166,40 @@ function createConnection(
   };
 }
 
+/** What the Devices sidebar reads of the session. */
+function overviewOf(
+  { lifecycle }: ReturnType<typeof createConnection>,
+  status: ReturnType<typeof createStatusBoard>,
+  publishing: ReturnType<typeof createPublishing>,
+  {
+    devices,
+    stats,
+    members,
+  }: {
+    readonly devices: DeviceDirectory | undefined;
+    readonly stats: SessionStats;
+    readonly members: Members;
+  },
+): SessionOverview {
+  publishing.settleTimeouts();
+  return {
+    // Before a node registers, the session has not started to connect.
+    connection: lifecycle.isStarted() ? status.connection() : 'disconnected',
+    listCurrent: devices?.isCurrent() ?? false,
+    sending: publishing.isSending(),
+    kept: summariseStates(publishing.states),
+    stats: stats.read(),
+    missing: missingMembers(members, devices),
+  };
+}
+
 export function createAccountSession(
   given: SessionDependencies,
 ): AccountSession {
   const members = createMembers();
   const plan = given.adapter.connectPlan(given.account);
-  const status = createStatusBoard(members, given);
+  const stats = given.stats ?? createSessionStats(given.clock);
+  const status = createStatusBoard(members, { ...given, stats });
   const dependencies = withWatchedDirectory(given, status.listChanged);
   const publishing = createPublishing(dependencies, {
     plan,
@@ -173,6 +207,7 @@ export function createAccountSession(
     transport: () => connection.lifecycle.current(),
     serviceDown: status.serviceDown,
     listChanged: status.listChanged,
+    stats,
   });
   const { availability, states } = publishing;
   const connection = createConnection(dependencies, {
@@ -208,5 +243,13 @@ export function createAccountSession(
       end(closed);
     },
     terminate: connection.terminate,
+    overview: () =>
+      overviewOf(connection, status, publishing, {
+        devices: dependencies.devices,
+        stats,
+        members,
+      }),
+    sendNow: publishing.sendNow,
+    clearKnownState: states.clear,
   };
 }

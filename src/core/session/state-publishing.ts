@@ -19,6 +19,9 @@ import {
   type SampledValue,
 } from '../state/device-state.js';
 import {
+  NO_WAIT,
+  RECOVERY_WAIT,
+  SEND_NOW_COOLDOWN_MS,
   createSnapshotSender,
   type SnapshotSender,
 } from '../state/snapshot-sender.js';
@@ -34,7 +37,8 @@ import {
 } from '../platform-availability.js';
 import { createSeenCommands } from '../seen-commands.js';
 import type { Logger, Transport } from '../ports.js';
-import type { SessionDependencies } from './types.js';
+import type { SessionStats } from './stats.js';
+import type { SendNowResult, SessionDependencies } from './types.js';
 import type {
   Members,
   CommandInbound,
@@ -85,22 +89,53 @@ const unsupportedAck = (
   reason: UNSUPPORTED_REASON,
 });
 
-/** Publishing for a session: only while connected, with a debug trace. */
-function createOutbox({
-  adapter,
-  account,
-  log,
+/**
+ * When commands arrived and how long their answers took, told to the
+ * account's stats: each answer time, each command routed here, and each
+ * left without an answer past the service's wait.
+ */
+function timingWithStats({
   clock,
-  transport,
-}: Pick<SessionDependencies, 'adapter' | 'account' | 'log' | 'clock'> & {
-  readonly transport: () => Transport | undefined;
+  adapter,
+  stats,
+}: Pick<SessionDependencies, 'clock' | 'adapter'> & {
+  readonly stats: SessionStats;
 }) {
-  const timing = createAckTiming(clock, adapter.ackTimeoutMs);
+  const timing = createAckTiming(clock, adapter.ackTimeoutMs, (count) => {
+    stats.timedOut(count);
+  });
+  return {
+    answered: (messageId: string, endpointId: unknown): number | undefined => {
+      const handledMs = timing.answered(messageId, endpointId);
+      if (handledMs !== undefined) stats.answered(handledMs);
+      return handledMs;
+    },
+    received: (messageId: unknown, endpointId: unknown): void => {
+      timing.received(messageId, endpointId);
+      stats.routed();
+    },
+    settle: timing.settle,
+  };
+}
+
+/** What the outbox is made with. */
+type OutboxOptions = Pick<
+  SessionDependencies,
+  'adapter' | 'account' | 'log' | 'clock'
+> & {
+  readonly transport: () => Transport | undefined;
+  readonly stats: SessionStats;
+};
+
+/** Publishing for a session: only while connected, with a debug trace. */
+function createOutbox(options: OutboxOptions) {
+  const { adapter, account, log, clock, transport } = options;
+  const { answered, received, settle } = timingWithStats(options);
   const publish = createPublisher(log, transport);
   /** Answers a command that no node supports as failed. */
   const fail = ({ messageId, endpointId }: CommandInbound): void => {
     if (typeof messageId !== 'string') return;
-    const handledMs = timing.answered(messageId, endpointId);
+    const handledMs = answered(messageId, endpointId);
     publish(
       () =>
         adapter.encodeAck(
@@ -115,13 +150,13 @@ function createOutbox({
   return {
     responder: {
       fail,
-      received: timing.received,
+      received,
       // Kept across reconnects, for as long as the session.
       seen: createSeenCommands(clock),
     } satisfies Responder,
     /** Returns how late the answer is, when it is later than the service waits. */
     acknowledge: (ack: CommandAck): number | undefined => {
-      const handledMs = timing.answered(ack.messageId, ack.endpointId);
+      const handledMs = answered(ack.messageId, ack.endpointId);
       publish(
         () =>
           adapter.encodeAck(
@@ -136,6 +171,8 @@ function createOutbox({
         ? handledMs
         : undefined;
     },
+    /** Counts the commands whose answer is overdue (for the sidebar). */
+    settleTimeouts: settle,
     /** Returns true when the update was published. */
     publishState: (update: StateUpdate, deviceName: unknown): boolean =>
       publish(
@@ -298,7 +335,7 @@ function createServiceGate(
           changed.clear();
           snapshot.resetLive();
         }
-        if (links.isAnnounced()) snapshot.arm();
+        if (links.isAnnounced()) snapshot.arm(RECOVERY_WAIT);
       }
       if (isServing(previous) && !isServing(next)) {
         snapshot.add(links.dropQueued());
@@ -401,10 +438,11 @@ function recoveredPublisher({
   readonly outbox: ReturnType<typeof createOutbox>;
   readonly markSent: (update: StateUpdate) => void;
 }) {
-  return (update: StateUpdate, name: unknown): void => {
-    if (mayPublish(update, name) && outbox.publishState(update, name)) {
-      markSent(update);
-    }
+  return (update: StateUpdate, name: unknown): boolean => {
+    const isSent =
+      mayPublish(update, name) && outbox.publishState(update, name);
+    if (isSent) markSent(update);
+    return isSent;
   };
 }
 
@@ -445,6 +483,59 @@ function createReplayRule(states: DeviceStates) {
       sample.isUnsent ||
       sample.recorded > carriedOver ||
       sentHere.has(keyOf(endpointId, property, sample.recorded)),
+    /** Send now: every value a flow reported, never a restored one. */
+    resends: (
+      _endpointId: string,
+      _property: string,
+      sample: SampledValue,
+    ): boolean => sample.source === 'flow',
+  };
+}
+
+const NOT_CONNECTED: SendNowResult = { ok: false, reason: 'not-connected' };
+const SERVICE_HELD: SendNowResult = {
+  ok: false,
+  reason: 'service-unavailable',
+};
+
+/**
+ * Send now: a drain for every device with a node here, without the random
+ * wait, of every value a flow reported (carried over from a deploy or not;
+ * never one restored from the service). While a drain runs, nothing
+ * changes; a recovery drain still in its random wait is started at once,
+ * as a Send now. Within SEND_NOW_COOLDOWN_MS of the first message of the
+ * last drain that sent anything it is too soon, even if that drain was
+ * stopped. Devices the current list lacks do not count.
+ */
+function createSendNow(
+  { clock, devices }: Pick<SessionDependencies, 'clock' | 'devices'>,
+  members: Members,
+  sending: {
+    readonly snapshot: SnapshotSender;
+    /** Connected, with the command subscription granted. */
+    readonly isReady: () => boolean;
+    readonly service: { readonly isHeld: () => boolean };
+  },
+) {
+  const { snapshot } = sending;
+  return (): SendNowResult => {
+    if (!sending.isReady()) return NOT_CONNECTED;
+    if (sending.service.isHeld()) return SERVICE_HELD;
+    if (snapshot.isBusy() && !snapshot.isWaiting()) {
+      return { ok: true, sending: true, devices: snapshot.pendingCount() };
+    }
+    const retryInMs =
+      snapshot.firstSentAt() + SEND_NOW_COOLDOWN_MS - clock.now();
+    if (retryInMs > 0) return { ok: false, reason: 'too-soon', retryInMs };
+    snapshot.cancel();
+    snapshot.resetLive();
+    snapshot.add(members.allDevices());
+    const count = snapshot
+      .sendable(NO_WAIT)
+      .filter((endpointId) => devices?.isMissing(endpointId) !== true).length;
+    if (count === 0) return { ok: true, sending: false, devices: 0 };
+    snapshot.arm(NO_WAIT);
+    return { ok: true, sending: true, devices: count };
   };
 }
 
@@ -466,7 +557,7 @@ function createStateSending(
 ) {
   const { outbox } = link;
   const states = dependencies.states ?? createDeviceStates();
-  const { markSent, replays } = createReplayRule(states);
+  const { markSent, replays, resends } = createReplayRule(states);
   const mayPublish = createStateGate(dependencies);
   const isConnected = (): boolean => link.transport()?.connected === true;
   /** Whether this connection's command subscription is granted. */
@@ -475,6 +566,7 @@ function createStateSending(
     ...dependencies,
     states,
     replays,
+    resends,
     publishState: recoveredPublisher({ mayPublish, outbox, markSent }),
     isConnected,
     maySend: () => isConnected() && !service.isHeld(),
@@ -504,7 +596,7 @@ function createStateSending(
     announced: (): void => {
       isAnnounced = true;
       snapshot.add(link.members.allDevices());
-      if (!service.isHeld()) snapshot.arm();
+      if (!service.isHeld()) snapshot.arm(RECOVERY_WAIT);
     },
     disconnected: (): void => {
       isAnnounced = false;
@@ -515,22 +607,29 @@ function createStateSending(
       snapshot.clear();
       service.platform.stop();
     },
+    snapshot,
+    /** Connected, with the command subscription granted. */
+    isReady: (): boolean => isConnected() && isAnnounced,
   };
+}
+
+/** What publishing needs of the rest of the session. */
+interface PublishingLink {
+  readonly plan: ConnectPlan;
+  readonly members: Members;
+  readonly transport: () => Transport | undefined;
+  readonly serviceDown: (isDown: boolean) => void;
+  /** A device list arrived: the nodes' status is shown again. */
+  readonly listChanged: () => void;
+  readonly stats: SessionStats;
 }
 
 /** Everything the session publishes: acknowledgements, state, availability. */
 export function createPublishing(
   dependencies: SessionDependencies,
-  link: {
-    readonly plan: ConnectPlan;
-    readonly members: Members;
-    readonly transport: () => Transport | undefined;
-    readonly serviceDown: (isDown: boolean) => void;
-    /** A device list arrived: the nodes' status is shown again. */
-    readonly listChanged: () => void;
-  },
+  link: PublishingLink,
 ) {
-  const outbox = createOutbox({ ...dependencies, transport: link.transport });
+  const outbox = createOutbox({ ...dependencies, ...link });
   const sending = createStateSending(dependencies, {
     ...link,
     outbox,
@@ -582,6 +681,8 @@ export function createPublishing(
     },
     availability,
     states: sending.states,
+    sendNow: createSendNow(dependencies, link.members, sending),
+    isSending: (): boolean => sending.snapshot.isBusy(),
     finish,
     announcing,
     announce,

@@ -17,8 +17,10 @@ import {
   createDeviceStates,
   type DeviceStates,
 } from '../../../src/core/state/device-state.js';
+import { leaseStates } from '../../../src/core/state/state-lease.js';
 import {
   RECOVERY_JITTER_MS,
+  SEND_NOW_COOLDOWN_MS,
   SNAPSHOT_GAP_MS,
 } from '../../../src/core/state/snapshot-sender.js';
 import {
@@ -31,6 +33,7 @@ import {
   createAccountSession,
   type SessionMember,
 } from '../../../src/core/session.js';
+import { createSessionStats } from '../../../src/core/session/stats.js';
 import { mqttAdapter } from '../../../src/protocol/adapter.js';
 
 const account: AccountConfig = {
@@ -1804,18 +1807,29 @@ describe('command IDs', () => {
   });
 });
 
+/** A store the session before a deploy left: brightness sent, power not. */
+/** Records and reports device 1's brightness, as a state node does. */
+const reporter =
+  (session: ReturnType<typeof createAccountSession>) =>
+  (messageId: string, brightness: number, at: number): void => {
+    session.recordState('1', { brightness }, at);
+    session.reportState(
+      { messageId, endpointId: '1', state: { brightness } },
+      'Lamp',
+    );
+  };
+
+function carriedStore(): DeviceStates {
+  const store = createDeviceStates();
+  store.recordState('42', { brightness: 50 }, 1);
+  store.markSent('42', { brightness: 50 });
+  store.recordState('42', { power: 'ON' }, 2);
+  return store;
+}
+
 describe('known state carried over a deploy', () => {
   const states = (transport: FakeTransport): string[] =>
     transport.order.filter((line) => line.startsWith('state/'));
-
-  /** A store the session before the deploy left: brightness sent, power not. */
-  function carriedStore(): DeviceStates {
-    const store = createDeviceStates();
-    store.recordState('42', { brightness: 50 }, 1);
-    store.markSent('42', { brightness: 50 });
-    store.recordState('42', { power: 'ON' }, 2);
-    return store;
-  }
 
   it('sends on the first connect only what the earlier session left unsent', () => {
     const { session, connect, timers } = setup(account, 'granted', 'now', {
@@ -2530,6 +2544,374 @@ describe('the device list', () => {
   });
 });
 
+describe('Send now, Clear and the overview', () => {
+  const states = (transport: FakeTransport): string[] =>
+    transport.order.filter((line) => line.startsWith('state/'));
+
+  /** Runs the timers until none is left: a whole paced drain. */
+  const flush = (timers: (() => void)[]): void => {
+    while (timers.length > 0) for (const run of timers.splice(0)) run();
+  };
+
+  /** Devices 1, 2 and 3 connected, with the first drain sent. */
+  function drained(options: Parameters<typeof setup>[3] = {}) {
+    const context = setup(account, 'granted', 'now', options);
+    const transport = connectThree(context);
+    flush(context.timers);
+    return { ...context, transport };
+  }
+
+  it('answers why it cannot send: not connected, or the service unavailable', () => {
+    const idle = setup();
+    idle.session.register(member('a', '1'));
+    expect(idle.session.sendNow()).toStrictEqual({
+      ok: false,
+      reason: 'not-connected',
+    });
+    const held = setup(account, 'granted', 'now', { platformRecord: OFFLINE });
+    connectThree(held);
+    expect(held.session.sendNow()).toStrictEqual({
+      ok: false,
+      reason: 'service-unavailable',
+    });
+  });
+
+  it('sends the known state of every device with a node here at once, paced, live values included', () => {
+    const { session, transport, timers, setNow } = drained();
+    session.publishState(
+      { messageId: 'live', endpointId: '1', state: { power: 'ON' } },
+      'Lamp',
+    );
+    const before = states(transport).length;
+    setNow(SEND_NOW_COOLDOWN_MS);
+    expect(session.sendNow()).toStrictEqual({
+      ok: true,
+      sending: true,
+      devices: 3,
+    });
+    expect(states(transport).slice(before)).toHaveLength(1);
+    flush(timers);
+    expect(
+      states(transport)
+        .slice(before)
+        .map((line) => line.split(' ')[0]),
+    ).toStrictEqual(['state/alice/1', 'state/alice/2', 'state/alice/3']);
+  });
+
+  it('answers too soon, with the wait, within the cooldown of the last drain', () => {
+    const { session, transport, setNow } = drained();
+    const before = states(transport).length;
+    setNow(SEND_NOW_COOLDOWN_MS - 20_000);
+    expect(session.sendNow()).toStrictEqual({
+      ok: false,
+      reason: 'too-soon',
+      retryInMs: 20_000,
+    });
+    expect(states(transport)).toHaveLength(before);
+  });
+
+  it('starts a recovery drain still in its random wait at once, as a Send now', () => {
+    const context = setup();
+    context.random.value = 0.5;
+    const transport = connectThree(context);
+    expect(context.timers).toHaveLength(1);
+    expect(context.session.sendNow()).toStrictEqual({
+      ok: true,
+      sending: true,
+      devices: 3,
+    });
+    expect(states(transport)).toHaveLength(1);
+    flush(context.timers);
+    expect(states(transport)).toHaveLength(3);
+  });
+
+  it('changes nothing while a drain sends, and answers the devices pending', () => {
+    const context = setup();
+    context.random.value = 0.5;
+    const transport = connectThree(context);
+    context.timers.shift()?.();
+    expect(states(transport)).toHaveLength(1);
+    expect(context.session.sendNow()).toStrictEqual({
+      ok: true,
+      sending: true,
+      devices: 2,
+    });
+    expect(context.timers).toHaveLength(1);
+    expect(context.session.overview().sending).toBe(true);
+  });
+
+  it('answers nothing to send, and arms nothing, when no device has a value to send', () => {
+    const context = setup();
+    context.session.register(member('a', '42'));
+    context.connect();
+    flush(context.timers);
+    context.setNow(SEND_NOW_COOLDOWN_MS);
+    expect(context.session.sendNow()).toStrictEqual({
+      ok: true,
+      sending: false,
+      devices: 0,
+    });
+    expect(context.timers).toStrictEqual([]);
+  });
+
+  it("never sends the service's restored values", () => {
+    const store = createDeviceStates();
+    store.applyList([
+      {
+        endpointId: '42',
+        capabilities: ['BrightnessController'],
+        bridge: { state: { brightness: 50 } },
+      },
+    ]);
+    const context = setup(account, 'granted', 'now', { states: store });
+    context.session.register(member('a', '42'));
+    const transport = context.connect();
+    context.setNow(SEND_NOW_COOLDOWN_MS);
+    expect(context.session.sendNow()).toMatchObject({ devices: 0 });
+    flush(context.timers);
+    expect(states(transport)).toStrictEqual([]);
+  });
+
+  it('sends again what the session before a deploy reported, where a reconnect would not', () => {
+    const context = setup(account, 'granted', 'now', {
+      states: carriedStore(),
+    });
+    context.session.register(member('a', '42'));
+    const transport = context.connect();
+    flush(context.timers);
+    context.setNow(SEND_NOW_COOLDOWN_MS);
+    expect(context.session.sendNow()).toMatchObject({ devices: 1 });
+    flush(context.timers);
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { power: 'ON' }),
+      stateLine('42', 2, { brightness: 50, power: 'ON' }),
+    ]);
+  });
+
+  it('starts no cooldown with a drain that sent nothing', () => {
+    const context = setup();
+    context.session.register(member('a', '42'));
+    context.connect();
+    flush(context.timers);
+    context.session.recordState('42', { power: 'ON' }, 1);
+    expect(context.session.sendNow()).toMatchObject({
+      ok: true,
+      sending: true,
+    });
+  });
+
+  it('leaves out a device the current list lacks', () => {
+    const devices: DeviceDirectory = {
+      announced: () => undefined,
+      disconnected: () => undefined,
+      isMissing: (endpointId) => endpointId === '2',
+      isCurrent: () => true,
+      lacks: (endpointId) => endpointId === '2',
+    };
+    const { session, setNow } = drained({ devices });
+    setNow(SEND_NOW_COOLDOWN_MS);
+    expect(session.sendNow()).toMatchObject({ devices: 2 });
+  });
+
+  it('clears the known state: nothing is kept, and Send now has nothing to send', () => {
+    const { session, setNow } = drained();
+    session.clearKnownState();
+    expect(session.deviceState('1')).toBeUndefined();
+    expect(session.overview().kept).toStrictEqual([]);
+    setNow(SEND_NOW_COOLDOWN_MS);
+    expect(session.sendNow()).toMatchObject({ devices: 0 });
+  });
+
+  /** Two brightness reports queued, then a Clear. */
+  function clearedWithQueue() {
+    const context = drained();
+    const report = reporter(context.session);
+    report('m-1', 10, 5);
+    report('m-2', 20, 6);
+    context.session.clearKnownState();
+    return { ...context, report };
+  }
+
+  it('sends a change queued before a Clear once, and does not keep it', () => {
+    const { session, transport, timers } = clearedWithQueue();
+    const before = states(transport).length;
+    flush(timers);
+    expect(states(transport).slice(before)).toHaveLength(1);
+    expect(states(transport).at(-1)).toContain('"brightness":20');
+    expect(session.deviceState('1')).toBeUndefined();
+  });
+
+  it('keeps a fresh report made after a Clear, before the queued one goes out', () => {
+    const { session, transport, timers, report } = clearedWithQueue();
+    report('m-3', 30, 7);
+    expect(session.deviceState('1')?.brightness).toMatchObject({
+      value: 30,
+      isUnsent: true,
+    });
+    flush(timers);
+    expect(states(transport).at(-1)).toContain('"brightness":30');
+    expect(session.deviceState('1')?.brightness).toMatchObject({
+      value: 30,
+      isUnsent: false,
+    });
+  });
+
+  it("takes the service's values back after a Clear as a baseline only", () => {
+    const { session, setNow } = drained();
+    session.clearKnownState();
+    session.applyDeviceList([
+      {
+        endpointId: '1',
+        capabilities: ['BrightnessController'],
+        bridge: { state: { brightness: 30 } },
+      },
+    ]);
+    expect(session.deviceState('1')?.brightness).toMatchObject({
+      value: 30,
+      source: 'restored',
+    });
+    setNow(SEND_NOW_COOLDOWN_MS);
+    expect(session.sendNow()).toMatchObject({ devices: 0 });
+  });
+
+  it('clears nothing through a session a deploy retired', () => {
+    const store = createDeviceStates();
+    const first = leaseStates(store);
+    const retired = setup(account, 'granted', 'now', { states: first.states });
+    retired.session.register(member('a', '42'));
+    first.release();
+    retired.session.close();
+    const next = setup(account, 'granted', 'now', {
+      states: leaseStates(store).states,
+    });
+    next.session.register(member('a', '42'));
+    next.session.recordState('42', { power: 'ON' }, 1);
+    retired.session.clearKnownState();
+    expect(store.deviceState('42')?.power?.value).toBe('ON');
+  });
+
+  it('starts empty after a restart: nothing kept, nothing to send', () => {
+    const context = setup(account, 'granted', 'now', {
+      states: createDeviceStates(),
+    });
+    context.session.register(member('a', '42'));
+    context.connect();
+    flush(context.timers);
+    expect(context.session.overview().kept).toStrictEqual([]);
+    context.setNow(SEND_NOW_COOLDOWN_MS);
+    expect(context.session.sendNow()).toMatchObject({ devices: 0 });
+  });
+
+  it('names the nodes whose device is missing, checked against the whole list of more than 500 devices', () => {
+    const listed = new Set(
+      Array.from({ length: 600 }, (_, index) => String(index)),
+    );
+    const devices: DeviceDirectory = {
+      announced: () => undefined,
+      disconnected: () => undefined,
+      isMissing: () => false,
+      isCurrent: () => true,
+      lacks: (device) => !listed.has(device),
+    };
+    const { session } = setup(account, 'granted', 'now', { devices });
+    session.register(member('late', '599'));
+    session.register(member('gone', '700'));
+    session.register(member('early', '1'));
+    expect(session.overview().missing).toStrictEqual(['gone']);
+  });
+
+  it('gives an overview of the connection, the list and what is kept, without values', () => {
+    const devices: DeviceDirectory = {
+      announced: () => undefined,
+      disconnected: () => undefined,
+      isMissing: () => false,
+      isCurrent: () => true,
+      lacks: () => false,
+    };
+    const { session } = drained({ devices });
+    session.recordState('1', { lock: 'UNLOCKED' }, 7);
+    expect(session.overview()).toStrictEqual({
+      connection: 'connected',
+      listCurrent: true,
+      sending: false,
+      stats: expect.objectContaining({ commands: 0 }) as unknown,
+      missing: [],
+      kept: [
+        {
+          endpointId: '1',
+          properties: ['lock', 'power'],
+          lastReportAt: 7,
+          waiting: 1,
+          fromServiceOnly: false,
+        },
+        {
+          endpointId: '2',
+          properties: ['power'],
+          lastReportAt: 1,
+          waiting: 0,
+          fromServiceOnly: false,
+        },
+        {
+          endpointId: '3',
+          properties: ['power'],
+          lastReportAt: 1,
+          waiting: 0,
+          fromServiceOnly: false,
+        },
+      ],
+    });
+    expect(JSON.stringify(session.overview())).not.toContain('UNLOCKED');
+  });
+
+  it.each([
+    ['disconnected', 'before any node registers', () => setup()],
+    [
+      'not-set',
+      'without an MQTT host',
+      () => {
+        const context = setup({ ...account, host: '' });
+        context.session.register(member('a'));
+        return context;
+      },
+    ],
+    [
+      'connecting',
+      'before the first connect',
+      () => {
+        const context = setup();
+        context.session.register(member('a'));
+        return context;
+      },
+    ],
+    [
+      'service-unavailable',
+      'while the service is offline',
+      () => {
+        const context = setup(account, 'granted', 'now', {
+          platformRecord: OFFLINE,
+        });
+        connectThree(context);
+        return context;
+      },
+    ],
+    [
+      'refused',
+      'when the broker refuses the connection',
+      () => {
+        const context = setup();
+        context.session.register(member('a'));
+        context.transports[0]?.events.onRefused('not authorised');
+        return context;
+      },
+    ],
+  ])('says %s %s', (connection, _when, make) => {
+    expect(make().session.overview()).toMatchObject({
+      connection,
+      listCurrent: false,
+    });
+  });
+});
+
 describe('a device not on the account', () => {
   const NOT_FOUND = { text: 'device not found', shape: 'ring', fill: 'yellow' };
   const DISCONNECTED = { text: 'disconnected', shape: 'dot', fill: 'red' };
@@ -3083,14 +3465,67 @@ describe('handledMs', () => {
     );
   });
 
-  it('times each device of a command with one ID on its own', () => {
-    const { session, connect, setNow } = setup();
-    session.register(member('a', '42'));
-    session.register(member('b', '43'));
-    const transport = connect();
-    setNow(1000);
+  /** Nodes for devices 42 and 43, each sent command m-1 at 1000. */
+  function twoCommands() {
+    const context = setup();
+    context.session.register(member('a', '42'));
+    context.session.register(member('b', '43'));
+    const transport = context.connect();
+    context.setNow(1000);
     transport.events.onMessage('command/alice/42', bytes(directive('42')));
     transport.events.onMessage('command/alice/43', bytes(directive('43')));
+    return { ...context, transport };
+  }
+
+  it('counts for the sidebar: commands routed here, answer times, those not answered in time and reconnects', () => {
+    const { session, transport, setNow } = twoCommands();
+    // No node here: left for another Node-RED, not counted.
+    transport.events.onMessage('command/alice/99', bytes(directive('99')));
+    setNow(1100);
+    session.acknowledge({ messageId: 'm-1', endpointId: '42', success: true });
+    setNow(1100 + mqttAdapter.ackTimeoutMs);
+    expect(session.overview().stats).toMatchObject({
+      connectedAt: 0,
+      reconnects: 0,
+      commands: 2,
+      unanswered: 1,
+      answers: { count: 1, kept: 50, medianMs: 100, slowestMs: 100 },
+    });
+    // Read again: the command is counted once.
+    expect(session.overview().stats.unanswered).toBe(1);
+    transport.events.onOffline();
+    expect(session.overview().stats).toMatchObject({
+      connectedAt: null,
+      disconnectedAt: 1100 + mqttAdapter.ackTimeoutMs,
+    });
+    transport.events.onConnect();
+    expect(session.overview().stats.reconnects).toBe(1);
+  });
+
+  it('keeps the stats it is given, as across a deploy', () => {
+    const stats = createSessionStats({
+      now: () => 0,
+      after: () => () => undefined,
+    });
+    stats.routed();
+    const session = createAccountSession({
+      account,
+      adapter: mqttAdapter,
+      log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      clock: { now: () => 0, after: () => () => undefined },
+      version: '9.9.9',
+      newId: () => 'id',
+      random: () => 0,
+      connectTransport: () => {
+        throw new Error('not connected in this test');
+      },
+      stats,
+    });
+    expect(session.overview().stats.commands).toBe(1);
+  });
+
+  it('times each device of a command with one ID on its own', () => {
+    const { session, transport, setNow } = twoCommands();
     setNow(1100);
     session.acknowledge({ messageId: 'm-1', endpointId: '42', success: true });
     setNow(1300);

@@ -10,7 +10,9 @@ import type {
   StateUpdate,
 } from '../model.js';
 import type { DeviceStates } from '../state/device-state.js';
+import type { KeptSummary } from '../state/state-summary.js';
 import type { StateWindow } from '../state/state-window.js';
+import type { SessionStats, StatsReading } from './stats.js';
 import type {
   Clock,
   ConnectTransport,
@@ -35,6 +37,47 @@ export interface SessionMember {
    */
   readonly isListed?: () => boolean;
 }
+
+/** The account's connection in one word, for the Devices sidebar. */
+export type ConnectionWord =
+  | 'connected'
+  | 'service-unavailable'
+  | 'connecting'
+  | 'disconnected'
+  | 'refused'
+  | 'not-set';
+
+/** What the Devices sidebar reads of a session: names, times and counts. */
+export interface SessionOverview {
+  readonly connection: ConnectionWord;
+  /** The device list is known to be current (DeviceDirectory.isCurrent). */
+  readonly listCurrent: boolean;
+  /** A drain (Send now, or a recovery) is waiting or running. */
+  readonly sending: boolean;
+  readonly kept: readonly KeptSummary[];
+  /** Counts and times since Node-RED started (stats.ts). */
+  readonly stats: StatsReading;
+  /**
+   * The nodes, by ID, whose own device is not on the current list, checked
+   * against the whole list: the nodes that show "device not found".
+   */
+  readonly missing: readonly string[];
+}
+
+/** The answer to Send now. */
+export type SendNowResult =
+  /** `devices`: the devices it sends, or those pending when already sending. */
+  | { readonly ok: true; readonly sending: boolean; readonly devices: number }
+  | {
+      readonly ok: false;
+      readonly reason: 'not-connected' | 'service-unavailable';
+    }
+  /** Pressed within SEND_NOW_COOLDOWN_MS of the last drain's end. */
+  | {
+      readonly ok: false;
+      readonly reason: 'too-soon';
+      readonly retryInMs: number;
+    };
 
 export interface AccountSession
   extends
@@ -69,6 +112,18 @@ export interface AccountSession
   close(closed?: () => void): void;
   /** Closes at once any connection that `close` is still ending. */
   terminate(): void;
+  /** The connection, the list's freshness and what is kept, without values. */
+  overview(): SessionOverview;
+  /**
+   * Sends the known state of every device with a node here again, at once
+   * and paced, as after a reconnect (Send now in the Devices sidebar).
+   */
+  sendNow(): SendNowResult;
+  /**
+   * Forgets the account's known state (Clear in the Devices sidebar); the
+   * next device list gives back the service's values, as a baseline only.
+   */
+  clearKnownState(): void;
 }
 
 export interface SessionDependencies {
@@ -101,4 +156,9 @@ export interface SessionDependencies {
    * again after a reconnect.
    */
   readonly states?: DeviceStates;
+  /**
+   * The account's stats, when they outlive the session (kept across
+   * deploys). Without them the session keeps its own.
+   */
+  readonly stats?: SessionStats;
 }

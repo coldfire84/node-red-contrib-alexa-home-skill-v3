@@ -28,7 +28,7 @@ const list = (revision: number | undefined, ...ids: unknown[]) =>
 
 /** A sync whose fetches the test answers one by one. */
 function setup(random = () => 0.5) {
-  const { time, timers, clock } = fakeClock();
+  const { time, timers, clock, runTimer } = fakeClock();
   const answers: ((result: ListFetchResult) => void)[] = [];
   const signals: AbortSignal[] = [];
   const fetch = vi.fn(
@@ -48,15 +48,6 @@ function setup(random = () => 0.5) {
     account: 'for account alice',
     received,
   });
-  /** Runs the next timer, moving the time to it. */
-  const runTimer = (): number => {
-    const timer = timers.shift();
-    if (!timer) throw new Error('no timer');
-    const waited = timer.at - time.now;
-    time.now = timer.at;
-    timer.run();
-    return waited;
-  };
   /** Answers the oldest fetch and lets its handling finish. */
   const answer = async (result: ListFetchResult): Promise<void> => {
     const resolve = answers.shift();

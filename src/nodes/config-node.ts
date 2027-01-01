@@ -22,7 +22,7 @@ import { closeSafely } from './closing.js';
 import type { DeviceLists } from './device-lists.js';
 import { createInstallIds } from './install-id.js';
 import type { Node, NodeAPI } from './red-ports.js';
-import { createStateStores } from './state-stores.js';
+import { createStateStores, type StateStores } from './state-stores.js';
 import { systemClock } from './system-clock.js';
 
 const CONFIG_NODE_TYPE = 'alexa-smart-home-v3-conf';
@@ -148,6 +148,12 @@ const deviceListAccount = (node: AccountNode) => ({
   password: node.password,
 });
 
+/** What a session takes of its lease: the known state and the stats. */
+const leased = ({ states, stats }: ReturnType<StateStores['lease']>) => ({
+  states,
+  stats,
+});
+
 /** The account a known state store holds (state-stores.ts). */
 const storeAccount = (node: AccountNode) => ({
   mqttHost: node.mqttserver,
@@ -201,7 +207,7 @@ export function registerConfigNode(
       newId: randomUUID,
       random: Math.random,
       ...(directory === undefined ? {} : { devices: directory }),
-      states: lease.states,
+      ...leased(lease),
     });
     node.session = session;
     node.on('close', (removed, done) => {

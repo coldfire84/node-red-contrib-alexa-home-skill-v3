@@ -198,6 +198,32 @@ describe('what was sent', () => {
   });
 });
 
+describe('knownDevices and clear', () => {
+  it('lists the devices kept, by key, in the order they were last updated', () => {
+    const states = createDeviceStates();
+    states.recordState('007', { power: 'ON' }, T0);
+    states.recordState('42', { power: 'ON' }, T0);
+    states.recordState('7', { power: 'OFF' }, LATER);
+    expect(states.knownDevices()).toStrictEqual(['42', '7']);
+  });
+
+  it('forgets every device, and keeps counting recordings', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { power: 'ON' }, T0);
+    states.recordState('43', { power: 'ON' }, T0);
+    states.clear();
+    expect(states.knownDevices()).toStrictEqual([]);
+    expect(states.deviceState('42')).toBeUndefined();
+    expect(states.recordings()).toBe(2);
+    states.recordState('42', { power: 'OFF' }, LATER);
+    expect(states.deviceState('42')?.power).toMatchObject({
+      value: 'OFF',
+      recorded: 3,
+      isUnsent: true,
+    });
+  });
+});
+
 describe('leaseStates', () => {
   it('reads and writes the store while held', () => {
     const store = createDeviceStates();
@@ -225,6 +251,18 @@ describe('leaseStates', () => {
       isUnsent: true,
     });
     expect(lease.states.deviceState('42')?.power?.value).toBe('ON');
+  });
+
+  it('clears the store while held, and nothing once released', () => {
+    const store = createDeviceStates();
+    const first = leaseStates(store);
+    first.states.recordState('42', { power: 'ON' }, T0);
+    first.release();
+    first.states.clear();
+    expect(first.states.knownDevices()).toStrictEqual(['42']);
+    const second = leaseStates(store);
+    second.states.clear();
+    expect(store.knownDevices()).toStrictEqual([]);
   });
 
   it('gives a new lease on the same store to the next session', () => {

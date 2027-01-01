@@ -2,9 +2,10 @@
  * When each command arrived, for each device it names (a Google execution
  * can name several under one ID), so the answer can say how long the
  * command took to handle, and a manual acknowledgement that comes after the
- * service has stopped waiting can be pointed out. Entries are dropped when
- * answered, and old ones when new commands arrive, so the memory used
- * stays small.
+ * service has stopped waiting can be pointed out. A command still without
+ * an answer when the window ends is told to `timedOut`, once. Entries are
+ * dropped when answered, and old ones when new commands arrive, so the
+ * memory used stays small.
  */
 import type { Clock } from './ports.js';
 
@@ -23,29 +24,61 @@ export interface AckTiming {
     messageId: string,
     endpointId: unknown,
   ) => number | undefined;
+  /** Tells `timedOut` of the commands whose window has ended unanswered. */
+  readonly settle: () => void;
 }
 
 /** One entry per command and device. */
 const keyOf = (messageId: string, endpointId: unknown): string =>
   JSON.stringify([messageId, String(endpointId)]);
 
-export function createAckTiming(clock: Clock, windowMs: number): AckTiming {
+/** Drops the entries, oldest first, while `isOld`; returns how many. */
+function dropOld(
+  entries: Map<string, number>,
+  isOld: (at: number) => boolean,
+): number {
+  let dropped = 0;
+  for (const [key, at] of entries) {
+    if (!isOld(at)) break;
+    entries.delete(key);
+    dropped += 1;
+  }
+  return dropped;
+}
+
+export function createAckTiming(
+  clock: Clock,
+  windowMs: number,
+  timedOut: (count: number) => void = () => undefined,
+): AckTiming {
   const arrivals = new Map<string, number>();
+  /** The arrivals not yet answered nor told to timedOut, oldest first. */
+  const waiting = new Map<string, number>();
+  const settle = (): void => {
+    const now = clock.now();
+    const count = dropOld(waiting, (at) => now - at > windowMs);
+    if (count > 0) timedOut(count);
+  };
   return {
     received(messageId, endpointId) {
       if (typeof messageId !== 'string') return;
+      settle();
       const now = clock.now();
-      for (const [key, at] of arrivals) {
-        if (now - at <= windowMs * KEEP_WINDOWS) break;
-        arrivals.delete(key);
-      }
-      arrivals.set(keyOf(messageId, endpointId), now);
+      dropOld(arrivals, (at) => now - at > windowMs * KEEP_WINDOWS);
+      const key = keyOf(messageId, endpointId);
+      arrivals.set(key, now);
+      waiting.delete(key);
+      waiting.set(key, now);
     },
     answered(messageId, endpointId) {
+      // A late answer still counts its command as not answered in time.
+      settle();
       const key = keyOf(messageId, endpointId);
       const at = arrivals.get(key);
       arrivals.delete(key);
+      waiting.delete(key);
       return at === undefined ? undefined : Math.max(0, clock.now() - at);
     },
+    settle,
   };
 }

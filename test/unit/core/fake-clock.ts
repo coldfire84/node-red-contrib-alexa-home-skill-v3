@@ -17,5 +17,14 @@ export function fakeClock() {
       };
     },
   };
-  return { time, timers, clock };
+  /** Runs the next timer, moving the time to it; returns the wait. */
+  const runTimer = (): number => {
+    const timer = timers.shift();
+    if (!timer) throw new Error('no timer');
+    const waited = timer.at - time.now;
+    time.now = timer.at;
+    timer.run();
+    return waited;
+  };
+  return { time, timers, clock, runTimer };
 }
