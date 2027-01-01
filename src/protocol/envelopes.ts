@@ -3,7 +3,7 @@
  * messages, and decoding of the commands it receives on `command/`.
  * Pure: no I/O, and nothing here throws on bad input.
  */
-import type { CommandAck, StateProperties } from '../core/model.js';
+import type { AckReason, CommandAck, StateProperties } from '../core/model.js';
 
 import { MQTT_STATE_PROPERTIES, type StateProperty } from './constants.js';
 
@@ -13,6 +13,8 @@ interface ResponseMessage {
   readonly success: boolean;
   /** Only on an automatic acknowledgement. */
   readonly auto?: true;
+  /** Only on a failure the add-in answered by itself. */
+  readonly reason?: AckReason;
   readonly installId?: string;
   /** Milliseconds from receiving the command to sending this answer. */
   readonly handledMs?: number;
@@ -20,8 +22,9 @@ interface ResponseMessage {
 
 /**
  * `response/<username>/<endpointId>`:
- * `{ messageId, success, auto, installId, handledMs }`. `auto` tells the
- * service the command node answered by itself, the install ID that the
+ * `{ messageId, success, auto, reason, installId, handledMs }`. `auto`
+ * tells the service the command node answered by itself, `reason` why the
+ * add-in answered a failure by itself (from 0.6.1), the install ID that the
  * answer came from add-in 0.5 or later, and handledMs how long the add-in
  * and the flow took to answer; services before them ignore the fields.
  */
@@ -35,6 +38,7 @@ export function encodeAck(
     messageId: ack.messageId,
     success: ack.success,
     auto: ack.auto,
+    reason: ack.reason,
     installId,
     handledMs,
   };

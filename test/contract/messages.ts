@@ -111,6 +111,8 @@ const responseShape = object(
     success: flag,
     // Only on automatic acknowledgements, from add-in 0.6.0.
     auto: optional(oneOf([true])),
+    // Only when the add-in answered a command it cannot read, from 0.6.1.
+    reason: optional(oneOf(['unsupported'])),
     installId,
     handledMs: optional(wholeNumber),
   },

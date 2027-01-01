@@ -206,6 +206,7 @@ describe('acknowledgement', () => {
         message: {
           messageId: 'msg-ReportState',
           success: false,
+          reason: 'unsupported',
           installId: anInstallId,
         },
       }),

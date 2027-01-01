@@ -262,10 +262,12 @@ describe('Google execution mapping', () => {
           message: {
             messageId: 'req-1',
             success: false,
+            reason: 'unsupported',
             installId: anInstallId,
           },
         }),
       ]);
+      expect(warn).toHaveBeenCalledOnce();
     },
   );
 });

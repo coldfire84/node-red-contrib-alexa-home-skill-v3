@@ -585,6 +585,7 @@ describe('AccountSession', () => {
         payload: JSON.stringify({
           messageId: 'm-9',
           success: false,
+          reason: 'unsupported',
           installId: account.installId,
           handledMs: 0,
         }),
@@ -1680,6 +1681,7 @@ describe('command IDs', () => {
       payload: JSON.stringify({
         messageId: 'm-9',
         success: false,
+        reason: 'unsupported',
         installId: account.installId,
         handledMs: 0,
       }),

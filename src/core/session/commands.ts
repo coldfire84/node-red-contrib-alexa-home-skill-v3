@@ -84,7 +84,7 @@ export type CommandInbound = Extract<Inbound, { kind: 'command' }>;
  */
 /** How the session answers commands for the nodes. */
 export interface Responder {
-  /** Answers a command that no node supports as failed. */
+  /** Answers a command that no node supports as failed, saying why. */
   readonly fail: (inbound: CommandInbound) => void;
   /** Notes when a command for one of the nodes' devices arrived. */
   readonly received: (messageId: unknown, endpointId: unknown) => void;

@@ -3,12 +3,13 @@
  * unlisted device, the service being unavailable) and the snapshot after
  * each connect.
  */
-import type {
-  CommandAck,
-  ConnectPlan,
-  Outbound,
-  PlatformReport,
-  StateUpdate,
+import {
+  UNSUPPORTED_REASON,
+  type CommandAck,
+  type ConnectPlan,
+  type Outbound,
+  type PlatformReport,
+  type StateUpdate,
 } from '../model.js';
 import { createAckTiming } from '../ack-timing.js';
 import { canonicalEndpointId } from '../device-list-sync.js';
@@ -73,6 +74,17 @@ function createPublisher(log: Logger, transport: () => Transport | undefined) {
   };
 }
 
+/** The answer to a command that no node supports. */
+const unsupportedAck = (
+  messageId: string,
+  endpointId: unknown,
+): CommandAck => ({
+  messageId,
+  endpointId: String(endpointId),
+  success: false,
+  reason: UNSUPPORTED_REASON,
+});
+
 /** Publishing for a session: only while connected, with a debug trace. */
 function createOutbox({
   adapter,
@@ -93,7 +105,7 @@ function createOutbox({
       () =>
         adapter.encodeAck(
           account.username,
-          { messageId, endpointId: String(endpointId), success: false },
+          unsupportedAck(messageId, endpointId),
           account.installId,
           handledMs,
         ),
