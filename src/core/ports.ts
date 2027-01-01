@@ -157,6 +157,18 @@ export interface DeviceDirectory {
    * the list may be stale, failing or in doubt, false: nothing is held back.
    */
   isMissing(endpointId: string): boolean;
+  /**
+   * True when the list held is known to be current: the last fetch worked
+   * and is at the revision announced on this connection. An empty list can
+   * be current; isMissing still says false for it.
+   */
+  isCurrent(): boolean;
+  /**
+   * True when a list known to be current lacks the device, an empty list
+   * included: what the editor shows as "device not found". Nothing is held
+   * back for it; sending asks isMissing.
+   */
+  lacks(endpointId: string): boolean;
 }
 
 /** An account's device list, or why it could not be fetched. */

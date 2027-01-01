@@ -526,6 +526,8 @@ export function createPublishing(
     readonly members: Members;
     readonly transport: () => Transport | undefined;
     readonly serviceDown: (isDown: boolean) => void;
+    /** A device list arrived: the nodes' status is shown again. */
+    readonly listChanged: () => void;
   },
 ) {
   const outbox = createOutbox({ ...dependencies, transport: link.transport });
@@ -576,6 +578,7 @@ export function createPublishing(
      */
     applyDeviceList: (devices: unknown): void => {
       window.dropOutdated(sending.states.applyList(devices));
+      link.listChanged();
     },
     availability,
     states: sending.states,

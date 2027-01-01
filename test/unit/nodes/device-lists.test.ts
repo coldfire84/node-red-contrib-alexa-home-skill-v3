@@ -448,6 +448,8 @@ describe('the account node at start', () => {
     announced: vi.fn(),
     disconnected: vi.fn(),
     isMissing: vi.fn(() => isMissing),
+    isCurrent: vi.fn(() => !isMissing),
+    lacks: vi.fn(() => isMissing),
   });
 
   it('keeps its device list current from the start, and stops on close', () => {

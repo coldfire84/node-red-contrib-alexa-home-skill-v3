@@ -888,4 +888,63 @@ describe('createDeviceListSync: edge cases', () => {
     const { sync } = setup();
     expect(sync.isMissing('1')).toBe(false);
   });
+
+  describe('isCurrent', () => {
+    it('is false before the first list and before an announcement', async () => {
+      const { sync, runTimer, answer } = setup();
+      expect(sync.isCurrent()).toBe(false);
+      sync.start();
+      runTimer();
+      await answer(list(3, '1'));
+      expect(sync.isCurrent()).toBe(false);
+    });
+
+    it('is true for a list at the announced revision, empty or not', async () => {
+      const { sync } = await current();
+      expect(sync.isCurrent()).toBe(true);
+      const empty = setup();
+      empty.sync.announced(3);
+      await empty.answer(list(3));
+      expect(empty.sync.isCurrent()).toBe(true);
+      expect(empty.sync.isMissing('1')).toBe(false);
+    });
+  });
+
+  describe('lacks', () => {
+    it('is true for a device a current list lacks, an empty list included', async () => {
+      const { sync } = await current();
+      expect(sync.lacks('1')).toBe(false);
+      expect(sync.lacks('01')).toBe(false);
+      expect(sync.lacks('9')).toBe(true);
+      const empty = setup();
+      empty.sync.announced(3);
+      await empty.answer(list(3));
+      expect(empty.sync.lacks('1')).toBe(true);
+    });
+
+    it('is false while the list is not current, and for an ID that is not one', async () => {
+      const { sync, runTimer, answer } = setup();
+      expect(sync.lacks('1')).toBe(false);
+      sync.start();
+      runTimer();
+      await answer(list(3, '1'));
+      expect(sync.lacks('9')).toBe(false);
+      const { sync: held } = await current();
+      expect(held.lacks('')).toBe(false);
+    });
+
+    it('is false after a failed fetch, a new revision or a lost connection, and true again once recovered', async () => {
+      const { sync, answer } = await current();
+      sync.announced(4);
+      expect(sync.isCurrent()).toBe(false);
+      await answer({ ok: false, message: 'HTTP 503' });
+      expect(sync.isCurrent()).toBe(false);
+      const refreshed = sync.refreshNow();
+      await answer(list(4, '1'));
+      await refreshed;
+      expect(sync.isCurrent()).toBe(true);
+      sync.disconnected();
+      expect(sync.isCurrent()).toBe(false);
+    });
+  });
 });

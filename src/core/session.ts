@@ -3,10 +3,11 @@
  * the routing of commands to the command nodes for each device. Pure: the
  * transport, the protocol and the log come in through ports.
  */
-import type { Transport } from './ports.js';
+import type { ConnectPlan } from './model.js';
+import type { DeviceDirectory, Transport } from './ports.js';
 import type { AccountSession, SessionDependencies } from './session/types.js';
 import type { DeviceStates } from './state/device-state.js';
-import { createMembers } from './session/commands.js';
+import { createMembers, type Members } from './session/commands.js';
 import {
   createRefusalNote,
   startTransport,
@@ -72,6 +73,38 @@ function createLifecycle(
   };
 }
 
+/**
+ * The account's device list, telling `changed` after each announcement or
+ * lost connection, either of which can change what it says is missing.
+ */
+function watchDirectory(
+  devices: DeviceDirectory,
+  changed: () => void,
+): DeviceDirectory {
+  return {
+    announced(revision) {
+      devices.announced(revision);
+      changed();
+    },
+    disconnected() {
+      devices.disconnected();
+      changed();
+    },
+    isMissing: (endpointId) => devices.isMissing(endpointId),
+    isCurrent: () => devices.isCurrent(),
+    lacks: (endpointId) => devices.lacks(endpointId),
+  };
+}
+
+/** The dependencies, with the device list (if any) watched for changes. */
+const withWatchedDirectory = (
+  given: SessionDependencies,
+  changed: () => void,
+): SessionDependencies =>
+  given.devices === undefined
+    ? given
+    : { ...given, devices: watchDirectory(given.devices, changed) };
+
 /** What the session's nodes may do with the account's known state. */
 const knownState = (
   { recordState, deviceState, forgetState }: DeviceStates,
@@ -83,19 +116,21 @@ const knownState = (
   applyDeviceList,
 });
 
-export function createAccountSession(
+/** The session's connection: opened once, retired and closed at the end. */
+function createConnection(
   dependencies: SessionDependencies,
-): AccountSession {
-  const members = createMembers();
-  const plan = dependencies.adapter.connectPlan(dependencies.account);
-  const status = createStatusBoard(members, dependencies);
-  const publishing = createPublishing(dependencies, {
+  {
     plan,
     members,
-    transport: () => lifecycle.current(),
-    serviceDown: status.serviceDown,
-  });
-  const { responder, availability, states } = publishing;
+    status,
+    publishing,
+  }: {
+    readonly plan: ConnectPlan;
+    readonly members: Members;
+    readonly status: ReturnType<typeof createStatusBoard>;
+    readonly publishing: ReturnType<typeof createPublishing>;
+  },
+) {
   const closing = createClosing(publishing.finish, dependencies.clock);
   // Kept for the session: a refusal on every reconnect is logged once.
   const othersRefused = createRefusalNote(dependencies.log);
@@ -105,7 +140,7 @@ export function createAccountSession(
       plan,
       members,
       ...status.links,
-      ...responder,
+      ...publishing.responder,
       reportAvailability: publishing.announce,
       announcing: publishing.announcing,
       disconnected: publishing.disconnected,
@@ -114,12 +149,39 @@ export function createAccountSession(
       isLive,
     }),
   );
+  return {
+    lifecycle,
+    terminate: closing.terminate,
+    end: (closed?: () => void): void => {
+      const current = lifecycle.retire();
+      status.clear();
+      closing.end(current, closed);
+    },
+  };
+}
 
-  function end(closed?: () => void): void {
-    const current = lifecycle.retire();
-    status.clear();
-    closing.end(current, closed);
-  }
+export function createAccountSession(
+  given: SessionDependencies,
+): AccountSession {
+  const members = createMembers();
+  const plan = given.adapter.connectPlan(given.account);
+  const status = createStatusBoard(members, given);
+  const dependencies = withWatchedDirectory(given, status.listChanged);
+  const publishing = createPublishing(dependencies, {
+    plan,
+    members,
+    transport: () => connection.lifecycle.current(),
+    serviceDown: status.serviceDown,
+    listChanged: status.listChanged,
+  });
+  const { availability, states } = publishing;
+  const connection = createConnection(dependencies, {
+    plan,
+    members,
+    status,
+    publishing,
+  });
+  const { lifecycle, end } = connection;
 
   return {
     ...knownState(states, publishing.applyDeviceList),
@@ -145,6 +207,6 @@ export function createAccountSession(
       // Connected, connecting or reconnecting: no client keeps running.
       end(closed);
     },
-    terminate: closing.terminate,
+    terminate: connection.terminate,
   };
 }

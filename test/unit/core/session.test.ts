@@ -2355,6 +2355,8 @@ describe('the device list', () => {
       announced: (revision) => told.push(`announced ${String(revision)}`),
       disconnected: () => told.push('disconnected'),
       isMissing: (endpointId) => missing.includes(endpointId),
+      isCurrent: () => true,
+      lacks: (endpointId) => missing.includes(endpointId),
     };
     return { devices, told };
   }
@@ -2525,6 +2527,140 @@ describe('the device list', () => {
       'Lamp',
     );
     expect(stateTopics(transport)).toEqual(['state/alice/9']);
+  });
+});
+
+describe('a device not on the account', () => {
+  const NOT_FOUND = { text: 'device not found', shape: 'ring', fill: 'yellow' };
+  const DISCONNECTED = { text: 'disconnected', shape: 'dot', fill: 'red' };
+
+  /** A device list whose missing devices and freshness the test sets. */
+  function list(missing: string[]) {
+    const devices: DeviceDirectory = {
+      announced: () => undefined,
+      disconnected: () => undefined,
+      isMissing: (endpointId) => missing.includes(endpointId),
+      isCurrent: () => true,
+      lacks: (endpointId) => missing.includes(endpointId),
+    };
+    return devices;
+  }
+
+  it('shows "device not found" on a node whose device is missing, and "connected" on the others', () => {
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: list(['9']),
+    });
+    const gone = member('gone', '9');
+    const sensor = member('sensor', '9', false);
+    const here = member('here', '42');
+    for (const node of [gone, sensor, here]) session.register(node);
+    connect();
+    expect(gone.statuses.at(-1)).toEqual(NOT_FOUND);
+    expect(sensor.statuses.at(-1)).toEqual(NOT_FOUND);
+    expect(here.statuses.at(-1)).toEqual(CONNECTED);
+  });
+
+  it('lets a connection problem win', () => {
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: list(['9']),
+    });
+    const gone = member('gone', '9');
+    session.register(gone);
+    const transport = connect();
+    transport.connected = false;
+    transport.events.onOffline();
+    expect(gone.statuses.at(-1)).toEqual(DISCONNECTED);
+  });
+
+  it('shows the service being unavailable first', () => {
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: list(['9']),
+      platformRecord: OFFLINE,
+    });
+    const gone = member('gone', '9');
+    session.register(gone);
+    connect();
+    expect(gone.statuses.at(-1)).toMatchObject({
+      text: 'Service unavailable',
+    });
+  });
+
+  it('shows "connected" again once the next device list has the device', () => {
+    const missing = ['9'];
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: list(missing),
+    });
+    const gone = member('gone', '9');
+    session.register(gone);
+    connect();
+    missing.length = 0;
+    session.applyDeviceList([{ endpointId: '9' }]);
+    expect(gone.statuses.at(-1)).toEqual(CONNECTED);
+  });
+
+  it('shows it once an announcement makes the list current again', () => {
+    const missing: string[] = [];
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: { ...list(missing), announced: () => missing.push('9') },
+    });
+    const gone = member('gone', '9');
+    session.register(gone);
+    const transport = connect();
+    expect(gone.statuses.at(-1)).toEqual(CONNECTED);
+    transport.events.onMessage(
+      'notification/alice/system/devices',
+      bytes({
+        schema: 1,
+        type: 'devices.changed',
+        revision: 4,
+        time: '2026-12-29T15:00:00.000Z',
+      }),
+      true,
+    );
+    expect(gone.statuses.at(-1)).toEqual(NOT_FOUND);
+  });
+
+  it('shows it on every node for a current empty list, as the sidebar does, though nothing is held back', () => {
+    const devices: DeviceDirectory = {
+      announced: () => undefined,
+      disconnected: () => undefined,
+      isMissing: () => false,
+      isCurrent: () => true,
+      lacks: () => true,
+    };
+    const { session, connect } = setup(account, 'granted', 'now', { devices });
+    const node = member('a', '9');
+    session.register(node);
+    connect();
+    session.applyDeviceList([]);
+    expect(node.statuses.at(-1)).toEqual(NOT_FOUND);
+  });
+
+  it('never shows it while the list may be stale', () => {
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: { ...list([]), isCurrent: () => false },
+    });
+    const node = member('a', '9');
+    session.register(node);
+    connect();
+    session.applyDeviceList([]);
+    expect(node.statuses).not.toContainEqual(NOT_FOUND);
+  });
+
+  it('never shows it on a "Device from message" state node', () => {
+    const { session, connect } = setup(account, 'granted', 'now', {
+      devices: list(['9']),
+    });
+    const fromMessage = member('msg', undefined, false);
+    const perDevice = {
+      ...member('msg/9', '9', false),
+      isListed: () => true,
+    };
+    session.register(fromMessage);
+    session.register(perDevice);
+    connect();
+    expect(fromMessage.statuses.at(-1)).toEqual(CONNECTED);
+    expect(perDevice.statuses.at(-1)).toEqual(CONNECTED);
   });
 });
 

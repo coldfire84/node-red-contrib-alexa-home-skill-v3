@@ -522,6 +522,16 @@ export function createDeviceListSync(
     disconnected() {
       state.announced = undefined;
     },
+    isCurrent() {
+      const { held, announced } = state;
+      return held !== undefined && held === announced;
+    },
+    lacks(endpointId) {
+      const { listed, held, announced } = state;
+      if (held === undefined || held !== announced) return false;
+      const id = canonicalEndpointId(endpointId);
+      return id !== undefined && listed?.has(id) !== true;
+    },
     isMissing(endpointId) {
       const { listed, held, announced } = state;
       if (listed === undefined || held === undefined || held !== announced) {
