@@ -75,6 +75,8 @@ interface AdminResponse {
   status(code: number): AdminResponse;
   send(body?: unknown): void;
   sendStatus(code: number): void;
+  /** Sets a response header. */
+  set(field: string, value: string): AdminResponse;
   /** 'finish' once the response is sent; 'close' when the connection ends. */
   once(event: 'finish' | 'close', listener: () => void): unknown;
 }

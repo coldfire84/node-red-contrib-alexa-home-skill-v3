@@ -78,6 +78,48 @@ describe('createDeviceLists: tracking an account', () => {
     return { lists, fetch, timers };
   }
 
+  it('says when the list it holds arrived, and nothing before', async () => {
+    const { timers, clock, time } = fakeClock();
+    const fetch = vi.fn(() =>
+      Promise.resolve({ ok: true as const, devices: [], revision: 2 }),
+    );
+    const lists = createDeviceLists(log(), fetch, { clock, random: () => 0 });
+    lists.track(account, log())?.announced(2);
+    expect(lists.fetchedAt('conf')).toBeUndefined();
+    time.now = 5000;
+    timers.shift()?.run();
+    await vi.waitFor(() => {
+      expect(lists.fetchedAt('conf')).toBe(5000);
+    });
+    expect(lists.fetchedAt('other')).toBeUndefined();
+  });
+
+  it('says when the last fetch failed, until one works', async () => {
+    const { timers, clock, time } = fakeClock();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        error: 'status',
+        status: 500,
+        message: 'HTTP 500',
+      })
+      .mockResolvedValue({ ok: true, devices: [], revision: 2 });
+    const lists = createDeviceLists(log(), fetch, { clock, random: () => 0 });
+    lists.track(account, log())?.announced(2);
+    time.now = 7000;
+    timers.shift()?.run();
+    await vi.waitFor(() => {
+      expect(lists.failedAt('conf')).toBe(7000);
+    });
+    expect(lists.failedAt('other')).toBeUndefined();
+    timers.shift()?.run();
+    await vi.waitFor(() => {
+      expect(lists.failedAt('conf')).toBeUndefined();
+    });
+    expect(lists.fetchedAt('conf')).toBe(7000);
+  });
+
   it('fetches after the start wait, and keeps the list for the editor', async () => {
     const { lists, fetch, timers } = setup();
     const accountLog = log();
@@ -404,6 +446,8 @@ describe('the account node at start', () => {
     const deviceLists: DeviceLists = {
       refresh: vi.fn(),
       get: () => undefined,
+      fetchedAt: () => undefined,
+      failedAt: () => undefined,
       track,
       untrack,
       load: () => Promise.resolve(undefined),

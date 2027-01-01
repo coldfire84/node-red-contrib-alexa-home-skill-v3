@@ -513,6 +513,66 @@ describe('device list and admin endpoints', () => {
     });
   });
 
+  it('GET overview/:id serves names, times and counts for the Devices sidebar', async () => {
+    await loadFlow([account(), commandNode(), out()]);
+    await tick();
+    const response = await admin.get('/alexa-smart-home-v3/overview/conf');
+    expect(response.status).toBe(200);
+    expect(Object.keys(response.body as object)).toStrictEqual([
+      'now',
+      'connection',
+      'listFetchedAt',
+      'listFailedAt',
+      'listCurrent',
+      'sending',
+      'deviceCount',
+      'waiting',
+      'lastReportAt',
+      'stats',
+      'devices',
+      'kept',
+      'missing',
+    ]);
+    expect(response.body).toMatchObject({
+      connection: 'connected',
+      devices: [{ endpointId: '42', name: 'Kitchen Light', type: 'LIGHT' }],
+      kept: [],
+    });
+  });
+
+  it('GET status/:id serves the counts only, with the stats kept since start', async () => {
+    await loadFlow([account(), commandNode(), out()]);
+    await tick();
+    const response = await admin.get('/alexa-smart-home-v3/status/conf');
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      connection: 'connected',
+      deviceCount: 1,
+      stats: { reconnects: 0, commands: 0, unanswered: 0, answers: null },
+    });
+    expect(response.body).not.toHaveProperty('devices');
+  });
+
+  it('POST send-now and clear act on the account, JSON only', async () => {
+    await loadFlow([account(), commandNode(), out()]);
+    await tick();
+    const sent = await admin
+      .post('/alexa-smart-home-v3/send-now/conf')
+      .send({});
+    // Nothing was reported, so there is nothing to send and no cooldown.
+    expect(sent.status).toBe(200);
+    expect(sent.body).toStrictEqual({ sending: false, devices: 0 });
+    const cleared = await admin
+      .post('/alexa-smart-home-v3/clear/conf')
+      .send({});
+    expect(cleared.status).toBe(204);
+    const form = await admin
+      .post('/alexa-smart-home-v3/clear/conf')
+      .set('Content-Type', 'application/x-www-form-urlencoded')
+      .send('a=1');
+    expect(form.status).toBe(415);
+  });
+
   it('GET devices/:id is 404 for an unknown account', async () => {
     await loadFlow([account(), commandNode(), out()]);
     const response = await admin.get('/alexa-smart-home-v3/devices/nope');

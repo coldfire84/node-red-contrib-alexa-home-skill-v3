@@ -56,6 +56,10 @@ export interface DeviceLists {
   ): Promise<RefreshResult>;
   /** The list a deployed account keeps current, if it has one. */
   get(id: string): unknown;
+  /** When that list arrived (clock milliseconds), if there is one. */
+  fetchedAt(id: string): number | undefined;
+  /** When a deployed account's last fetch failed, unless one worked since. */
+  failedAt(id: string): number | undefined;
   /**
    * Keeps a deployed account's list current from now on, logging to the
    * account node's log, and hands each list it keeps to `received`;
@@ -173,7 +177,11 @@ async function fetchOnce(
 function createListStore() {
   const lists = new Map<
     string,
-    { readonly settings: string; readonly devices: unknown }
+    {
+      readonly settings: string;
+      readonly devices: unknown;
+      readonly fetchedAt: number;
+    }
   >();
   return {
     lists,
@@ -189,6 +197,8 @@ interface Tracked {
   readonly sync: DeviceListSync;
   readonly settings: string;
   latest?: RefreshResult;
+  /** When the latest fetch failed; undefined once one works. */
+  failedAt?: number;
 }
 
 /**
@@ -226,7 +236,10 @@ function startTracking({
       account: `for account ${credentials.username}`,
       fetch: async (signal) => {
         const result = await fetchDeviceList(credentials, signal);
-        if (!signal.aborted) tracked.latest = result;
+        if (!signal.aborted) {
+          tracked.latest = result;
+          tracked.failedAt = result.ok ? undefined : timing.clock.now();
+        }
         return toListResult(result);
       },
       received,
@@ -260,6 +273,8 @@ export function createDeviceLists(
       return fetchOnce(log, fetchDeviceList, account, options);
     },
     get: (id) => lists.get(id)?.devices,
+    fetchedAt: (id) => lists.get(id)?.fetchedAt,
+    failedAt: (id) => syncs.get(id)?.failedAt,
     track(account, accountLog, listReceived) {
       const id = String(account.id);
       const settings = digest(account);
@@ -270,7 +285,11 @@ export function createDeviceLists(
         account,
         accountLog,
         received: (devices) => {
-          lists.set(id, { settings, devices });
+          lists.set(id, {
+            settings,
+            devices,
+            fetchedAt: timing.clock.now(),
+          });
           listReceived?.(devices);
         },
       });

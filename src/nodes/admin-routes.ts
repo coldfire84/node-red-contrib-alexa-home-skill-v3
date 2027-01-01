@@ -13,7 +13,8 @@
  * time per open dialog, so 16 leaves room for several editors, while
  * bounding the answers being written to 16 device lists.
  * Request bodies are never logged, and the devices' stored state (the
- * list's bridge details) never reaches the browser.
+ * list's bridge details) never reaches the browser. The Devices sidebar's
+ * routes (devices-routes.ts) share the cap.
  */
 import { codedError } from '../core/errors.js';
 import { withoutBridgeDetails } from '../core/state/restore.js';
@@ -21,11 +22,13 @@ import { withoutBridgeDetails } from '../core/state/restore.js';
 import { createAccountCheck } from './account-check.js';
 import { findAccount } from './config-node.js';
 import type { DeviceLists } from './device-lists.js';
+import { registerDevicesRoutes, type RouteKit } from './devices-routes.js';
 import type { NodeAPI } from './red-ports.js';
 
 const ROOT = '/alexa-smart-home-v3';
 const READ = 'alexa-smart-home-v3-conf.read';
-const WRITE = 'alexa-smart-home-v3-conf.write';
+/** What acting on an account asks for; the Devices sidebar asks the same. */
+export const WRITE_PERMISSION = 'alexa-smart-home-v3-conf.write';
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNSUPPORTED_TYPE = 415;
@@ -119,6 +122,19 @@ function bodyBytes(request: Request): number {
   return Math.max(Number.isFinite(length) ? length : 0, parsed);
 }
 
+/** What the Devices sidebar's routes share with these. */
+const routeKit = (
+  red: NodeAPI,
+  limit: ReturnType<typeof inFlightLimit>,
+): RouteKit => ({
+  root: ROOT,
+  readPermission: READ,
+  writePermission: WRITE_PERMISSION,
+  limit: limit.wrap,
+  safely: (handle) => safely(red, handle),
+  isJson,
+});
+
 export function registerAdminRoutes(
   red: NodeAPI,
   deviceLists: DeviceLists,
@@ -144,7 +160,7 @@ export function registerAdminRoutes(
   // and answers with its devices, or the reason it could not.
   red.httpAdmin.post(
     `${ROOT}/check-account`,
-    red.auth.needsPermission(WRITE),
+    red.auth.needsPermission(WRITE_PERMISSION),
     limit.wrap(
       safely(red, async (request, response) => {
         if (!isJson(request)) {
@@ -183,5 +199,6 @@ export function registerAdminRoutes(
       }),
     ),
   );
+  registerDevicesRoutes(red, routeKit(red, limit), deviceLists, now);
   return { inFlight: limit.count };
 }
