@@ -175,11 +175,14 @@ export function registerConfigNode(
     const log = nodeLogger(node);
     const lease = stateStores.lease(node.id, storeAccount(node));
     // Each list brings the known state in line with the account, and gives
-    // back the service's stored state after a start.
+    // back the service's stored state after a start. Lists arrive from a
+    // fetch, so after the session below is made.
     const directory = services.deviceLists.track(
       deviceListAccount(node),
       log,
-      lease.states.applyList,
+      (devices) => {
+        node.session.applyDeviceList(devices);
+      },
     );
     const session = createAccountSession({
       account: {

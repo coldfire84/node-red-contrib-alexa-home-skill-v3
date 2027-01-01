@@ -327,14 +327,14 @@ function livePublisher({
   mayPublish,
   snapshot,
   outbox,
-  states,
+  markSent,
 }: {
   readonly log: Logger;
   readonly service: ReturnType<typeof createServiceGate>;
   readonly mayPublish: ReturnType<typeof createStateGate>;
   readonly snapshot: SnapshotSender;
   readonly outbox: ReturnType<typeof createOutbox>;
-  readonly states: DeviceStates;
+  readonly markSent: (update: StateUpdate) => void;
 }) {
   return (update: StateUpdate, deviceName: unknown): void => {
     service.changed(update.endpointId);
@@ -347,9 +347,7 @@ function livePublisher({
     if (!mayPublish(update, deviceName)) return;
     const properties = Object.keys(update.state);
     snapshot.liveSent(update.endpointId, properties);
-    if (outbox.publishState(update, deviceName)) {
-      states.markSent(update.endpointId, properties);
-    }
+    if (outbox.publishState(update, deviceName)) markSent(update);
   };
 }
 
@@ -385,36 +383,56 @@ function entryHold({
 function recoveredPublisher({
   mayPublish,
   outbox,
-  states,
+  markSent,
 }: {
   readonly mayPublish: ReturnType<typeof createStateGate>;
   readonly outbox: ReturnType<typeof createOutbox>;
-  readonly states: DeviceStates;
+  readonly markSent: (update: StateUpdate) => void;
 }) {
   return (update: StateUpdate, name: unknown): void => {
     if (mayPublish(update, name) && outbox.publishState(update, name)) {
-      states.markSent(update.endpointId, Object.keys(update.state));
+      markSent(update);
     }
   };
 }
 
 /**
- * Which known values the snapshot sends. The first connect leaves out what
- * the session before a deploy sent, so it cannot overwrite a newer report
- * from elsewhere; later connects send everything known, as after any lost
- * connection.
+ * Which known values the snapshot sends: those recorded by this session,
+ * and of those carried over from a deploy, the ones still unsent or first
+ * sent by this session. What the session before a deploy sent is never
+ * sent again, on any connect, so it cannot overwrite a newer report from
+ * elsewhere.
  */
 function createReplayRule(states: DeviceStates) {
   /** The values recorded before this session: carried over from a deploy. */
   const carriedOver = states.recordings();
-  /** How many connections have had their command subscription granted. */
-  let announcements = 0;
+  /** The carried-over values this session sent, by device and property. */
+  const sentHere = new Set<string>();
+  const keyOf = (endpointId: string, property: string, recorded: number) =>
+    JSON.stringify([
+      canonicalEndpointId(endpointId) ?? endpointId,
+      property,
+      recorded,
+    ]);
   return {
-    announced: (): void => {
-      announcements += 1;
+    /** The update went to the service: its values are marked sent. */
+    markSent: (update: StateUpdate): void => {
+      const { endpointId } = update;
+      for (const name of states.markSent(endpointId, update.state)) {
+        const sample = states.deviceState(endpointId)?.[name];
+        if (sample !== undefined && sample.recorded <= carriedOver) {
+          sentHere.add(keyOf(endpointId, name, sample.recorded));
+        }
+      }
     },
-    replays: (sample: SampledValue): boolean =>
-      announcements > 1 || sample.isUnsent || sample.recorded > carriedOver,
+    replays: (
+      endpointId: string,
+      property: string,
+      sample: SampledValue,
+    ): boolean =>
+      sample.isUnsent ||
+      sample.recorded > carriedOver ||
+      sentHere.has(keyOf(endpointId, property, sample.recorded)),
   };
 }
 
@@ -436,7 +454,7 @@ function createStateSending(
 ) {
   const { outbox } = link;
   const states = dependencies.states ?? createDeviceStates();
-  const replay = createReplayRule(states);
+  const { markSent, replays } = createReplayRule(states);
   const mayPublish = createStateGate(dependencies);
   const isConnected = (): boolean => link.transport()?.connected === true;
   /** Whether this connection's command subscription is granted. */
@@ -444,8 +462,8 @@ function createStateSending(
   const snapshot = createSnapshotSender({
     ...dependencies,
     states,
-    replays: replay.replays,
-    publishState: recoveredPublisher({ mayPublish, outbox, states }),
+    replays,
+    publishState: recoveredPublisher({ mayPublish, outbox, markSent }),
     isConnected,
     maySend: () => isConnected() && !service.isHeld(),
   });
@@ -455,7 +473,7 @@ function createStateSending(
     serviceDown: link.serviceDown,
     dropQueued: link.dropQueued,
   });
-  const parts = { service, mayPublish, snapshot, outbox, states };
+  const parts = { service, mayPublish, snapshot, outbox, states, markSent };
   return {
     states,
     service,
@@ -473,7 +491,6 @@ function createStateSending(
      */
     announced: (): void => {
       isAnnounced = true;
-      replay.announced();
       snapshot.add(link.members.allDevices());
       if (!service.isHeld()) snapshot.arm();
     },
@@ -541,6 +558,13 @@ export function createPublishing(
       }
     },
     publishState: sending.publishState,
+    /**
+     * A device list arrived: the known state follows it, and the changes
+     * still merging in the state window lose what it made out of date.
+     */
+    applyDeviceList: (devices: unknown): void => {
+      window.dropOutdated(sending.states.applyList(devices));
+    },
     availability,
     states: sending.states,
     finish,

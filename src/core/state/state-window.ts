@@ -12,7 +12,7 @@ import { guard } from '../errors.js';
 import type { StateProperties, StateUpdate } from '../model.js';
 import type { Clock } from '../ports.js';
 
-import { DELTA_PROPERTIES } from './device-state.js';
+import { DELTA_PROPERTIES, type IsOutdated } from './device-state.js';
 
 /** How long changes are gathered after a send. */
 export const STATE_WINDOW_MS = 500;
@@ -38,6 +38,11 @@ export interface StateWindow {
    * returns the devices they were for.
    */
   readonly dropPending: () => string[];
+  /**
+   * Drops from the merged changes not yet sent the properties a new device
+   * list made out of date (the windows stay open).
+   */
+  readonly dropOutdated: (isOutdated: IsOutdated) => void;
 }
 
 interface Pending {
@@ -86,6 +91,24 @@ function dropPending(windows: ReadonlyMap<string, OpenWindow>): string[] {
     dropped.push(endpointId);
   }
   return dropped;
+}
+
+/** Drops the out-of-date properties from the open windows' merged changes. */
+function dropOutdated(
+  windows: ReadonlyMap<string, OpenWindow>,
+  isOutdated: IsOutdated,
+): void {
+  for (const [endpointId, window] of windows) {
+    const { pending } = window;
+    if (pending === undefined) continue;
+    const state = Object.fromEntries(
+      Object.entries(pending.state).filter(
+        ([name]) => !isOutdated(endpointId, name),
+      ),
+    );
+    window.pending =
+      Object.keys(state).length > 0 ? { ...pending, state } : undefined;
+  }
 }
 
 export function createStateWindow({
@@ -144,5 +167,8 @@ export function createStateWindow({
       windows.clear();
     },
     dropPending: () => dropPending(windows),
+    dropOutdated: (isOutdated) => {
+      dropOutdated(windows, isOutdated);
+    },
   };
 }

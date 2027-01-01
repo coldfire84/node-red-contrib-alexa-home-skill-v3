@@ -19,7 +19,7 @@
 import type { StateProperties } from '../model.js';
 import { canonicalEndpointId } from '../device-list-sync.js';
 
-import { isCovered } from './capabilities.js';
+import { isCovered, unsupportedProperties } from './capabilities.js';
 import { readDeviceList, type ListedDevice } from './restore.js';
 
 /**
@@ -70,19 +70,36 @@ export interface DeviceStates {
   readonly deviceState: (endpointId: string) => DeviceState | undefined;
   /** Drops what is known about a device (it left the account). */
   readonly forgetState: (endpointId: string) => void;
-  /** These properties of the device were sent to the service. */
+  /**
+   * This state of the device went to the service: each kept value still
+   * unsent that equals the one sent is marked sent, so a newer value kept
+   * meanwhile stays unsent. Returns the properties it marked.
+   */
   readonly markSent: (
     endpointId: string,
-    properties: readonly string[],
-  ) => void;
+    state: StateProperties,
+  ) => readonly string[];
   /** How many states were recorded so far: the `recorded` of the latest. */
   readonly recordings: () => number;
   /**
    * Brings the store in line with the service's device list, and takes the
-   * stored values it gives back. A value that is not a list does nothing.
+   * stored values it gives back. Returns which properties, still waiting
+   * to be sent, the list makes out of date (see IsOutdated). A value that
+   * is not a list does nothing.
    */
-  readonly applyList: (devices: unknown) => void;
+  readonly applyList: (devices: unknown) => IsOutdated;
 }
+
+/**
+ * Whether a device list makes a device's property out of date: every
+ * property of a device it no longer lists, a state property its
+ * capabilities no longer cover, and after a change of temperature scale
+ * the values in the old scale.
+ */
+export type IsOutdated = (endpointId: string, property: string) => boolean;
+
+/** What a value that is not a device list makes out of date: nothing. */
+export const NOTHING_OUTDATED: IsOutdated = () => false;
 
 /** Changes to a value rather than values: never part of a device's state. */
 export const DELTA_PROPERTIES: ReadonlySet<string> = new Set([
@@ -100,7 +117,11 @@ const isTooLong = (value: unknown): boolean =>
   typeof value === 'string' && value.length > STORED_TEXT_MAX_LENGTH;
 
 /** The properties a change of temperature scale makes wrong. */
-const SCALED_PROPERTIES = ['thermostatSetPoint', 'temperature'];
+const SCALED_PROPERTIES = [
+  'thermostatSetPoint',
+  'targetSetpointDelta',
+  'temperature',
+];
 
 /** What is kept for one device. */
 interface DeviceRecord {
@@ -124,20 +145,28 @@ function dropOutdated(
   }
 }
 
-/** A new scale drops the values kept in the old one, flow values included. */
-function applyScale(record: DeviceRecord, scale: string | undefined): void {
-  if (scale === undefined) return;
-  if (record.scale !== undefined && record.scale !== scale) {
+/**
+ * A new scale drops the values kept in the old one, flow values included.
+ * Returns true when the scale changed.
+ */
+function applyScale(record: DeviceRecord, scale: string | undefined): boolean {
+  if (scale === undefined) return false;
+  const isRescaled = record.scale !== undefined && record.scale !== scale;
+  if (isRescaled) {
     for (const name of SCALED_PROPERTIES) record.values.delete(name);
   }
   record.scale = scale;
+  return isRescaled;
 }
 
-/** Brings one device's record in line with its device list entry. */
-function applyEntry(record: DeviceRecord, entry: ListedDevice): void {
+/**
+ * Brings one device's record in line with its device list entry. Returns
+ * true when its temperature scale changed.
+ */
+function applyEntry(record: DeviceRecord, entry: ListedDevice): boolean {
   const { values } = record;
   dropOutdated(values, entry.capabilities);
-  applyScale(record, entry.temperatureScale);
+  const isRescaled = applyScale(record, entry.temperatureScale);
   for (const [name, value] of Object.entries(entry.state)) {
     if (values.has(name)) continue;
     values.set(name, {
@@ -149,6 +178,7 @@ function applyEntry(record: DeviceRecord, entry: ListedDevice): void {
       source: 'restored',
     });
   }
+  return isRescaled;
 }
 
 /** The devices kept, in the order they were last updated, oldest first. */
@@ -163,17 +193,39 @@ function keep(devices: Records, key: string, record: DeviceRecord): void {
   if (oldest !== undefined) devices.delete(oldest);
 }
 
+/** What a device list makes out of date (see IsOutdated). */
+function outdatedBy(
+  listed: ReadonlyMap<string, ListedDevice>,
+  rescaled: ReadonlySet<string>,
+): IsOutdated {
+  return (endpointId, property) => {
+    const key = keyOf(endpointId);
+    const entry = listed.get(key);
+    if (entry === undefined) return true;
+    const { capabilities } = entry;
+    // Names that are not state properties are left as they are.
+    if (
+      capabilities !== undefined &&
+      unsupportedProperties([property], capabilities).length > 0
+    ) {
+      return true;
+    }
+    return rescaled.has(key) && SCALED_PROPERTIES.includes(property);
+  };
+}
+
 /** Brings the kept devices in line with a device list (see applyList). */
-function applyDeviceList(devices: Records, list: unknown): void {
+function applyDeviceList(devices: Records, list: unknown): IsOutdated {
   const listed = readDeviceList(list);
-  if (listed === undefined) return;
+  if (listed === undefined) return NOTHING_OUTDATED;
   for (const key of [...devices.keys()]) {
     if (!listed.has(key)) devices.delete(key);
   }
+  const rescaled = new Set<string>();
   for (const [key, entry] of listed) {
     const record = devices.get(key);
     if (record !== undefined) {
-      applyEntry(record, entry);
+      if (applyEntry(record, entry)) rescaled.add(key);
       continue;
     }
     const added: DeviceRecord = { values: new Map() };
@@ -183,6 +235,7 @@ function applyDeviceList(devices: Records, list: unknown): void {
       keep(devices, key, added);
     }
   }
+  return outdatedBy(listed, rescaled);
 }
 
 export function createDeviceStates(): DeviceStates {
@@ -223,18 +276,20 @@ export function createDeviceStates(): DeviceStates {
     forgetState(endpointId) {
       devices.delete(keyOf(endpointId));
     },
-    markSent(endpointId, properties) {
+    markSent(endpointId, state) {
       const known = devices.get(keyOf(endpointId))?.values;
-      for (const name of properties) {
+      const marked: string[] = [];
+      for (const [name, value] of Object.entries(state)) {
         const sample = known?.get(name);
-        if (sample?.isUnsent === true) {
-          known?.set(name, { ...sample, isUnsent: false });
+        if (sample?.isUnsent !== true || !Object.is(sample.value, value)) {
+          continue;
         }
+        known?.set(name, { ...sample, isUnsent: false });
+        marked.push(name);
       }
+      return marked;
     },
     recordings: () => recordings,
-    applyList(list) {
-      applyDeviceList(devices, list);
-    },
+    applyList: (list) => applyDeviceList(devices, list),
   };
 }

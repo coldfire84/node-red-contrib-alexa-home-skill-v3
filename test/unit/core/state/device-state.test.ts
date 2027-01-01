@@ -161,7 +161,9 @@ describe('what was sent', () => {
   it('marks a value unsent until it is sent, and only the properties sent', () => {
     const states = createDeviceStates();
     states.recordState('42', { power: 'ON', brightness: 40 }, T0);
-    states.markSent('042', ['power', 'volume']);
+    expect(states.markSent('042', { power: 'ON', volume: 10 })).toStrictEqual([
+      'power',
+    ]);
     expect(states.deviceState('42')?.power?.isUnsent).toBe(false);
     expect(states.deviceState('42')?.brightness?.isUnsent).toBe(true);
     // A new value is unsent again.
@@ -171,8 +173,20 @@ describe('what was sent', () => {
 
   it('marks nothing for a device it does not know', () => {
     const states = createDeviceStates();
-    states.markSent('42', ['power']);
+    expect(states.markSent('42', { power: 'ON' })).toStrictEqual([]);
     expect(states.deviceState('42')).toBeUndefined();
+  });
+
+  it('keeps a newer value unsent when an older one is sent', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { brightness: 60 }, LATER);
+    // Sampled earlier, so it is not kept; it still goes out.
+    states.recordState('42', { brightness: 40 }, T0);
+    expect(states.markSent('42', { brightness: 40 })).toStrictEqual([]);
+    expect(states.deviceState('42')?.brightness).toMatchObject({
+      value: 60,
+      isUnsent: true,
+    });
   });
 
   it('counts the recordings', () => {
@@ -191,7 +205,7 @@ describe('leaseStates', () => {
     states.recordState('42', { power: 'ON' }, T0);
     expect(store.deviceState('42')?.power?.value).toBe('ON');
     expect(states.deviceState('42')?.power?.value).toBe('ON');
-    states.markSent('42', ['power']);
+    states.markSent('42', { power: 'ON' });
     expect(store.deviceState('42')?.power?.isUnsent).toBe(false);
     expect(states.recordings()).toBe(1);
     states.forgetState('42');
@@ -204,7 +218,7 @@ describe('leaseStates', () => {
     lease.states.recordState('42', { power: 'ON' }, T0);
     lease.release();
     lease.states.recordState('42', { power: 'OFF' }, LATER);
-    lease.states.markSent('42', ['power']);
+    expect(lease.states.markSent('42', { power: 'ON' })).toStrictEqual([]);
     lease.states.forgetState('42');
     expect(store.deviceState('42')?.power).toMatchObject({
       value: 'ON',
@@ -375,7 +389,37 @@ describe('applyList', () => {
     store.recordState('42', { power: 'ON' }, T0);
     const lease = leaseStates(store);
     lease.release();
-    lease.states.applyList([]);
+    expect(lease.states.applyList([])('42', 'power')).toBe(false);
     expect(store.deviceState('42')?.power?.value).toBe('ON');
+  });
+
+  it('says what it makes out of date among state not yet sent', () => {
+    const states = createDeviceStates();
+    states.applyList([
+      listed('42', THERMOSTAT, { temperatureScale: 'CELSIUS' }),
+      listed('43', LAMP),
+    ]);
+    const isOutdated = states.applyList([
+      listed('042', THERMOSTAT, { temperatureScale: 'FAHRENHEIT' }),
+      listed('43', ['PowerController']),
+    ]);
+    expect(
+      ['thermostatSetPoint', 'targetSetpointDelta', 'temperature'].map((name) =>
+        isOutdated('42', name),
+      ),
+    ).toStrictEqual([true, true, true]);
+    expect(isOutdated('42', 'thermostatMode')).toBe(false);
+    expect(isOutdated('43', 'brightness')).toBe(true);
+    expect(isOutdated('43', 'power')).toBe(false);
+    // Not a state property: left to the service, as before.
+    expect(isOutdated('43', 'colour')).toBe(false);
+    expect(isOutdated('44', 'power')).toBe(true);
+  });
+
+  it('makes nothing out of date with a value that is not a device list', () => {
+    const states = createDeviceStates();
+    expect(states.applyList({ error: 'not a list' })('42', 'power')).toBe(
+      false,
+    );
   });
 });

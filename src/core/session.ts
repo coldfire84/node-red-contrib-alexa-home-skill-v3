@@ -73,14 +73,14 @@ function createLifecycle(
 }
 
 /** What the session's nodes may do with the account's known state. */
-const knownState = ({
+const knownState = (
+  { recordState, deviceState, forgetState }: DeviceStates,
+  applyDeviceList: (devices: unknown) => void,
+) => ({
   recordState,
   deviceState,
   forgetState,
-}: DeviceStates) => ({
-  recordState,
-  deviceState,
-  forgetState,
+  applyDeviceList,
 });
 
 export function createAccountSession(
@@ -122,7 +122,7 @@ export function createAccountSession(
   }
 
   return {
-    ...knownState(states),
+    ...knownState(states, publishing.applyDeviceList),
     register(member) {
       members.add(member);
       // A node that registers again (same ID) must not open a second client.

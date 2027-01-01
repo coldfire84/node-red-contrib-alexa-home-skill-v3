@@ -1810,7 +1810,7 @@ describe('known state carried over a deploy', () => {
   function carriedStore(): DeviceStates {
     const store = createDeviceStates();
     store.recordState('42', { brightness: 50 }, 1);
-    store.markSent('42', ['brightness']);
+    store.markSent('42', { brightness: 50 });
     store.recordState('42', { power: 'ON' }, 2);
     return store;
   }
@@ -1827,20 +1827,106 @@ describe('known state carried over a deploy', () => {
     ]);
   });
 
-  it('sends everything known again on a later connect, as after any lost connection', () => {
+  it('sends again on a later connect what this session recorded or sent, never what the earlier session sent', () => {
     const { session, connect, timers } = setup(account, 'granted', 'now', {
       states: carriedStore(),
     });
     session.register(member('a', '42'));
     const first = connect();
     for (const run of timers.splice(0)) run();
+    session.recordState('42', { volume: 5 }, 3);
     first.connected = false;
     first.events.onOffline();
     const before = states(first).length;
     const second = connect();
     for (const run of timers.splice(0)) run();
     expect(states(second).slice(before)).toStrictEqual([
-      stateLine('42', 2, { brightness: 50, power: 'ON' }),
+      stateLine('42', 2, { power: 'ON', volume: 5 }),
+    ]);
+  });
+
+  it('keeps a newer value unsent when an older one is flushed, so the next session sends it', () => {
+    const store = createDeviceStates();
+    const before = setup(account, 'granted', 'now', { states: store });
+    before.session.register(member('a', '42'));
+    before.connect();
+    for (const run of before.timers.splice(0)) run();
+    const report = (id: number, brightness: number, sampledAt: number) => {
+      before.session.recordState('42', { brightness }, sampledAt);
+      before.session.reportState(
+        {
+          messageId: `id-${String(id)}`,
+          endpointId: '42',
+          state: { brightness },
+        },
+        'Lamp',
+      );
+    };
+    report(101, 50, 5);
+    report(102, 60, 10);
+    // Sampled before 60 (the clock went back): merged last, so flushed.
+    report(103, 40, 7);
+    for (const run of before.timers.splice(0)) run();
+    expect(store.deviceState('42')?.brightness).toMatchObject({
+      value: 60,
+      isUnsent: true,
+    });
+    const after = setup(account, 'granted', 'now', { states: store });
+    after.session.register(member('a', '42'));
+    const transport = after.connect();
+    for (const run of after.timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { brightness: 60 }),
+    ]);
+  });
+
+  it('drops from the open state window what a new device list makes out of date', () => {
+    const thermostat = (temperatureScale: string) => ({
+      endpointId: '42',
+      capabilities: ['ThermostatController'],
+      bridge: { temperatureScale },
+    });
+    const lamp = (capabilities: readonly string[]) => ({
+      endpointId: '43',
+      capabilities,
+    });
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: createDeviceStates(),
+    });
+    session.register(member('a', '42'));
+    session.applyDeviceList([
+      thermostat('CELSIUS'),
+      lamp(['PowerController', 'BrightnessController']),
+      { endpointId: '44', capabilities: ['PowerController'] },
+    ]);
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    let id = 100;
+    const report = (endpointId: string, state: Record<string, unknown>) => {
+      id += 1;
+      session.recordState(endpointId, state, id);
+      session.reportState(
+        { messageId: `id-${String(id)}`, endpointId, state },
+        'Device',
+      );
+    };
+    report('42', { thermostatMode: 'HEAT' });
+    report('43', { power: 'ON' });
+    report('44', { power: 'ON' });
+    report('42', { thermostatMode: 'AUTO', thermostatSetPoint: 21 });
+    report('43', { power: 'OFF', brightness: 40 });
+    report('44', { power: 'OFF' });
+    session.applyDeviceList([
+      thermostat('FAHRENHEIT'),
+      lamp(['PowerController']),
+    ]);
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 101, { thermostatMode: 'HEAT' }),
+      stateLine('43', 102, { power: 'ON' }),
+      stateLine('44', 103, { power: 'ON' }),
+      stateLine('42', 104, { thermostatMode: 'AUTO' }),
+      stateLine('43', 105, { power: 'OFF' }),
     ]);
   });
 

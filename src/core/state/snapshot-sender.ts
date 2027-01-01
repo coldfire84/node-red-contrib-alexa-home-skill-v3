@@ -99,7 +99,7 @@ function snapshotOf(
   endpointId: string,
 ): StateUpdate | undefined {
   const known = Object.entries(states.deviceState(endpointId) ?? {}).filter(
-    ([, sample]) => replays(sample),
+    ([name, sample]) => replays(endpointId, name, sample),
   );
   const stale = staleAfter(live.since(endpointId));
   const state = Object.fromEntries(
@@ -153,11 +153,14 @@ interface SnapshotDependencies {
   readonly random: () => number;
   readonly states: DeviceStates;
   /**
-   * Whether a known value is sent: a session that took over the store of
-   * an earlier one sends, on its first connect, only what that one left
-   * unsent.
+   * Whether a device's known value is sent: a session that took over the
+   * store of an earlier one never sends again what that one sent.
    */
-  readonly replays: (value: SampledValue) => boolean;
+  readonly replays: (
+    endpointId: string,
+    property: string,
+    value: SampledValue,
+  ) => boolean;
   readonly publishState: (update: StateUpdate, deviceName: unknown) => void;
   readonly isConnected: () => boolean;
   /** Whether state may be sent now: connected, and the service available. */

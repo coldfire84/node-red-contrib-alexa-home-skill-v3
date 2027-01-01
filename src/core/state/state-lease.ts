@@ -5,7 +5,7 @@
  * MQTT event, a device list that arrives after close) cannot change the
  * state the next session uses. Pure.
  */
-import type { DeviceStates } from './device-state.js';
+import { NOTHING_OUTDATED, type DeviceStates } from './device-state.js';
 
 export interface StateLease {
   /** The store, through this lease. */
@@ -16,22 +16,22 @@ export interface StateLease {
 
 export function leaseStates(store: DeviceStates): StateLease {
   let isReleased = false;
-  /** Runs a write only while the lease is held. */
+  /** Runs a write only while the lease is held; else answers `released`. */
   const whileHeld =
-    <Arguments extends unknown[]>(
-      write: (...parameters: Arguments) => void,
-    ): ((...parameters: Arguments) => void) =>
-    (...parameters) => {
-      if (!isReleased) write(...parameters);
-    };
+    <Arguments extends unknown[], Result>(
+      write: (...parameters: Arguments) => Result,
+      released: Result,
+    ): ((...parameters: Arguments) => Result) =>
+    (...parameters) =>
+      isReleased ? released : write(...parameters);
   return {
     states: {
-      recordState: whileHeld(store.recordState),
+      recordState: whileHeld(store.recordState, undefined),
       deviceState: store.deviceState,
-      forgetState: whileHeld(store.forgetState),
-      markSent: whileHeld(store.markSent),
+      forgetState: whileHeld(store.forgetState, undefined),
+      markSent: whileHeld(store.markSent, []),
       recordings: store.recordings,
-      applyList: whileHeld(store.applyList),
+      applyList: whileHeld(store.applyList, NOTHING_OUTDATED),
     },
     release() {
       isReleased = true;

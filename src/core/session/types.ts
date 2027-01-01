@@ -55,6 +55,13 @@ export interface AccountSession
    */
   publishState(update: StateUpdate, deviceName: unknown): void;
   /**
+   * Brings the known state in line with the account's device list, and
+   * drops what the list made out of date from the state not yet sent: a
+   * device it no longer lists, properties its capabilities no longer
+   * cover, and values in a temperature scale it no longer uses.
+   */
+  applyDeviceList(devices: unknown): void;
+  /**
    * Ends the connection in any state (the account node is closing);
    * `closed` is called once the client has disconnected, or at once when
    * there was no connection.
@@ -89,8 +96,9 @@ export interface SessionDependencies {
   /**
    * The account's known device state, when it outlives the session (kept
    * across deploys, through a lease). Without it the session keeps its own.
-   * Values it already holds were reported by an earlier session: only those
-   * still unsent are sent again on the first connect.
+   * Values it already holds were reported by an earlier session: of those,
+   * only the ones still unsent, once this session sends them, are sent
+   * again after a reconnect.
    */
   readonly states?: DeviceStates;
 }
