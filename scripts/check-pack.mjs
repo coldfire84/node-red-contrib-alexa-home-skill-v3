@@ -14,7 +14,8 @@ const ALLOWED = [
   /^dist\/(?:[\w-]+\/)*[\w-]+\.js$/u,
   /^dist\/alexa\.html$/u,
   /^dist\/icons\/[\w-]+\.png$/u,
-  /^resources\/alexa-editor\.js$/u,
+  /^dist\/locales\/[\w-]+\/alexa\.json$/u,
+  /^resources\/(?:alexa-editor|devices-sidebar)\.js$/u,
 ];
 
 /** The files the package must contain for Node-RED to load it. */
@@ -23,11 +24,13 @@ const REQUIRED = [
   'dist/alexa.js',
   'dist/alexa.html',
   'resources/alexa-editor.js',
+  'resources/devices-sidebar.js',
+  'dist/locales/en-US/alexa.json',
 ];
 
 /** The largest packed (gzip) and unpacked sizes, in bytes. */
-const MAX_PACKED_BYTES = 80 * 1024;
-const MAX_UNPACKED_BYTES = 320 * 1024;
+const MAX_PACKED_BYTES = 88 * 1024;
+const MAX_UNPACKED_BYTES = 352 * 1024;
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const [report] = JSON.parse(

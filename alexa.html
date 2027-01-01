@@ -85,10 +85,18 @@
       window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-conf-version");
       window.alexaSmartHomeV3.prepareAccountCheck(this.id);
     },
+    // The Devices sidebar comes and goes with this node type.
+    onpaletteadd: function () {
+      if (window.alexaSmartHomeV3Devices) window.alexaSmartHomeV3Devices.add();
+    },
+    onpaletteremove: function () {
+      if (window.alexaSmartHomeV3Devices) window.alexaSmartHomeV3Devices.remove();
+    },
   });
 </script>
 
 <script src="resources/node-red-contrib-alexa-smart-home/alexa-editor.js"></script>
+<script src="resources/node-red-contrib-alexa-smart-home/devices-sidebar.js"></script>
 
 <script type="text/x-red" data-template-name="alexa-smart-home-v3">
   <div class="form-row">

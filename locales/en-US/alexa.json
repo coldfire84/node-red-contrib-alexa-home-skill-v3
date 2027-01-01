@@ -1,0 +1,163 @@
+{
+  "devices": {
+    "label": "smart home",
+    "name": "Smart home",
+    "account": "Account",
+    "age": {
+      "now": "just now",
+      "minutes": "__count__ min ago",
+      "hours": "__count__ h ago",
+      "days": "__count__ day ago",
+      "days_plural": "__count__ days ago"
+    },
+    "duration": {
+      "short": "under 1 min",
+      "minutes": "__count__ min",
+      "hours": "__count__ h",
+      "days": "__count__ day",
+      "days_plural": "__count__ days",
+      "ms": "__count__ ms",
+      "seconds": "__count__ s"
+    },
+    "summary": {
+      "connectedFor": "Connected for __duration__",
+      "connectedForNow": "Connected",
+      "available": "service available",
+      "unavailable": "service unavailable",
+      "offlineFor": "Offline for __duration__",
+      "offlineForNow": "Offline",
+      "retrying": "retrying",
+      "refused": "Refused by the MQTT server",
+      "not-set": "Account details missing",
+      "connecting": "Connecting",
+      "commands": "__count__ command since start",
+      "commands_plural": "__count__ commands since start",
+      "noList": "No device list yet",
+      "listFrom": "Device list from __age__"
+    },
+    "details": {
+      "connectedSince": "Connected since",
+      "offlineSince": "Offline since",
+      "reconnects": "Reconnects",
+      "list": "Device list",
+      "devices": "Devices",
+      "devicesValue": "__count__ on the account, __here__ here",
+      "commands": "Commands",
+      "answerTime": "Answer time",
+      "unanswered": "No answer in time",
+      "waiting": "Updates waiting",
+      "since": "Counting since",
+      "sinceStart": "__count__ since start",
+      "listFetched": "fetched __age__",
+      "listFailed": "refresh failed __age__",
+      "listNone": "not fetched yet",
+      "noAnswers": "No answered commands yet",
+      "answerTimes": "__median__ median, __slowest__ slowest",
+      "note": "Last 50 answered commands, timed in Node-RED from command in to answer out. Everything here resets when Node-RED restarts.",
+      "noteSoFar": "Last 50 answered commands: __count__ so far, timed in Node-RED from command in to answer out. Everything here resets when Node-RED restarts."
+    },
+    "mark": {
+      "ok": "Working",
+      "warn": "Problem",
+      "err": "Problem"
+    },
+    "alert": {
+      "missing": "__count__ node uses a missing device",
+      "missing_plural": "__count__ nodes use a missing device",
+      "listFailed": "The device list could not be refreshed (__age__). The last one is shown."
+    },
+    "filter": {
+      "label": "Show",
+      "all": "All",
+      "problems": "Problems"
+    },
+    "group": {
+      "bridge": "On this bridge",
+      "elsewhere": "Not on this bridge"
+    },
+    "reason": {
+      "noCommandNode": "No command node",
+      "noReport": "No report yet",
+      "fromService": "From the service",
+      "waiting": "__count__ update waiting",
+      "waiting_plural": "__count__ updates waiting",
+      "missing": "Device not on the account"
+    },
+    "kind": {
+      "command": "command",
+      "state": "state"
+    },
+    "empty": {
+      "noAccount": "No account",
+      "noAccountDetail": "Add a command or state node and set its account.",
+      "loading": "Loading…",
+      "noList": "No device list yet. It loads once the account connects.",
+      "noDevices": "No devices on this account",
+      "noDevicesDetail": "Add them on the service, then refresh.",
+      "noProblems": "No problems."
+    },
+    "moreDevices": "__count__ more device not shown",
+    "moreDevices_plural": "__count__ more devices not shown",
+    "fromMessages": "Reported by a state node set by message",
+    "lastKnown": "Last known: __properties__",
+    "type": {
+      "SMARTLOCK": "Smart lock",
+      "SMARTPLUG": "Smart plug",
+      "TV": "TV",
+      "GAME_CONSOLE": "Game console",
+      "SCENE_TRIGGER": "Scene"
+    },
+    "property": {
+      "brightness": "brightness",
+      "colorBrightness": "color",
+      "colorHue": "color",
+      "colorSaturation": "color",
+      "colorTemperature": "color temperature",
+      "contact": "contact",
+      "humidity": "humidity",
+      "input": "input",
+      "lock": "lock",
+      "mode": "mode",
+      "motion": "motion",
+      "mute": "mute",
+      "percentage": "percentage",
+      "playback": "playback",
+      "power": "power",
+      "rangeValue": "level",
+      "temperature": "temperature",
+      "thermostatMode": "thermostat mode",
+      "thermostatSetPoint": "setpoint",
+      "volume": "volume"
+    },
+    "action": {
+      "showNode": "Show node",
+      "showNodes": "Show nodes",
+      "showOnCanvas": "Show on the canvas",
+      "sendNow": "Send now",
+      "clear": "Clear",
+      "clearMenu": "Clear last known state…",
+      "cancel": "Cancel",
+      "refresh": "Refresh",
+      "manage": "Manage devices",
+      "more": "More actions",
+      "details": "Details"
+    },
+    "confirm": {
+      "clear": "Clear the last known state for __account__? Node-RED will wait for your flows to report again."
+    },
+    "notice": {
+      "undeployed": "Deploy the account to see its devices.",
+      "busy": "Node-RED is busy. Try again in a few seconds.",
+      "readOnly": "You can view this list but not change it.",
+      "failed": "Could not load the devices. Try again.",
+      "sending": "Sending __count__ device.",
+      "sending_plural": "Sending __count__ devices.",
+      "nothingToSend": "Nothing to send.",
+      "tooSoon": "Try again in __seconds__ s.",
+      "notConnected": "Not connected. Try again once it connects.",
+      "serviceUnavailable": "The service is unavailable. Node-RED sends the state when it is back.",
+      "cleared": "Cleared. Node-RED will wait for your flows to report again.",
+      "updated": "Updated."
+    }
+  }
+}

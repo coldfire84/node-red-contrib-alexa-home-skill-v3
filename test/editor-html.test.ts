@@ -158,6 +158,17 @@ describe('editor templates', () => {
     expect(built).toContain('window.alexaSmartHomeV3 = {');
   });
 
+  it('loads the Devices sidebar once, after the editor script', () => {
+    const tag =
+      /<script src="resources\/node-red-contrib-alexa-smart-home\/devices-sidebar\.js"><\/script>/g;
+    expect(count(html, tag)).toBe(1);
+    expect(html.indexOf('devices-sidebar.js')).toBeGreaterThan(
+      html.indexOf('alexa-editor.js'),
+    );
+    expect(html).toContain('window.alexaSmartHomeV3Devices.add()');
+    expect(html).toContain('window.alexaSmartHomeV3Devices.remove()');
+  });
+
   it('uses Font Awesome 4 icons only', () => {
     expect(html).not.toContain('icon-tag');
   });
