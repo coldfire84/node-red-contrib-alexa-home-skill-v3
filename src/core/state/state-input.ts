@@ -21,9 +21,9 @@ const hasOwn = (value: unknown, key: string): boolean =>
 /**
  * Where the node remembers the last payload it accepted (as JSON), to drop
  * a repeat. It belongs to this instance of the node: kept in memory, never
- * in Node-RED's context, which outlives a redeploy while the session's
- * known state does not, so a repeat from before a redeploy is never taken
- * for one now.
+ * in Node-RED's context. The account's known state outlives a redeploy,
+ * but this memory does not, so a repeat from before a redeploy is never
+ * taken for one now: the reading is reported again.
  */
 export interface StateMemory {
   get(key: 'lastPayload'): unknown;

@@ -1,7 +1,8 @@
 /**
  * The account node (alexa-smart-home-v3-conf): reads its settings and
  * credentials, and gives the command, response and state nodes that use
- * it one AccountSession (`node.session`).
+ * it one AccountSession (`node.session`). The account's known device
+ * state is kept outside the node (state-stores.ts), so a deploy keeps it.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -21,6 +22,7 @@ import { closeSafely } from './closing.js';
 import type { DeviceLists } from './device-lists.js';
 import { createInstallIds } from './install-id.js';
 import type { Node, NodeAPI } from './red-ports.js';
+import { createStateStores } from './state-stores.js';
 import { systemClock } from './system-clock.js';
 
 const CONFIG_NODE_TYPE = 'alexa-smart-home-v3-conf';
@@ -156,12 +158,19 @@ export function registerConfigNode(
       red.log.warn(message);
     },
   );
+  // Made once, when the add-in loads: it outlives every deploy.
+  const stateStores = createStateStores();
   function accountNode(this: Node, definition: NodeDefinition): void {
     red.nodes.createNode(this, definition);
     // Node-RED creates the node; this constructor adds the account's fields.
     const node = this as AccountNode;
     readSettings(node, definition);
     const log = nodeLogger(node);
+    const lease = stateStores.lease(node.id, {
+      mqttHost: node.mqttserver,
+      webApiHost: node.webapiurl,
+      username: node.username,
+    });
     const directory = services.deviceLists.track(deviceListAccount(node), log);
     const session = createAccountSession({
       account: {
@@ -180,12 +189,17 @@ export function registerConfigNode(
       newId: randomUUID,
       random: Math.random,
       ...(directory === undefined ? {} : { devices: directory }),
+      states: lease.states,
     });
     node.session = session;
     node.on('close', (removed, done) => {
       if (directory !== undefined) {
         services.deviceLists.untrack(node.id, directory, removed);
       }
+      // Whatever this session still does once closing cannot change the
+      // state the next one uses.
+      lease.release();
+      if (removed) stateStores.remove(node.id);
       closeWhenDisconnected(node, session, done);
     });
   }

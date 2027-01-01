@@ -37,7 +37,9 @@ export interface SessionMember {
 }
 
 export interface AccountSession
-  extends DeviceStates, Pick<StateWindow, 'reportState'> {
+  extends
+    Pick<DeviceStates, 'recordState' | 'deviceState' | 'forgetState'>,
+    Pick<StateWindow, 'reportState'> {
   /** Adds a node; the first one opens the connection. */
   register(member: SessionMember): void;
   /** Removes a node; when none is left the connection is ended. */
@@ -84,4 +86,11 @@ export interface SessionDependencies {
    * state is sent for every device.
    */
   readonly devices?: DeviceDirectory;
+  /**
+   * The account's known device state, when it outlives the session (kept
+   * across deploys, through a lease). Without it the session keeps its own.
+   * Values it already holds were reported by an earlier session: only those
+   * still unsent are sent again on the first connect.
+   */
+  readonly states?: DeviceStates;
 }

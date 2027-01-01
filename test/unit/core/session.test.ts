@@ -14,6 +14,10 @@ import type {
   TransportEvents,
 } from '../../../src/core/ports.js';
 import {
+  createDeviceStates,
+  type DeviceStates,
+} from '../../../src/core/state/device-state.js';
+import {
   RECOVERY_JITTER_MS,
   SNAPSHOT_GAP_MS,
 } from '../../../src/core/state/snapshot-sender.js';
@@ -70,9 +74,12 @@ function setup(
   {
     devices,
     platformRecord = ONLINE,
+    states,
   }: {
     /** The account's device list, when the test needs one. */
     readonly devices?: DeviceDirectory;
+    /** A known state that outlives the session, as across a deploy. */
+    readonly states?: DeviceStates;
     /**
      * The service's retained availability record, delivered once the
      * broker grants the subscription for it; null: there is none.
@@ -114,6 +121,7 @@ function setup(
     },
     random: () => random.value,
     ...(devices === undefined ? {} : { devices }),
+    ...(states === undefined ? {} : { states }),
     connectTransport: (plan, events) => {
       const transport: FakeTransport = {
         connected: false,
@@ -1060,7 +1068,7 @@ describe('device state', () => {
     const { session, transports } = setup();
     session.recordState('42', { power: 'ON', volumeDelta: 5 }, 1_000);
     expect(session.deviceState('42')).toStrictEqual({
-      power: { value: 'ON', sampledAt: 1_000, recorded: 1 },
+      power: { value: 'ON', sampledAt: 1_000, recorded: 1, isUnsent: true },
     });
     expect(session.deviceState('43')).toBeUndefined();
     expect(transports).toHaveLength(0);
@@ -1785,6 +1793,93 @@ describe('command IDs', () => {
     send(noId);
     send(noId);
     expect(node.commands).toHaveLength(2);
+  });
+});
+
+describe('known state carried over a deploy', () => {
+  const states = (transport: FakeTransport): string[] =>
+    transport.order.filter((line) => line.startsWith('state/'));
+
+  /** A store the session before the deploy left: brightness sent, power not. */
+  function carriedStore(): DeviceStates {
+    const store = createDeviceStates();
+    store.recordState('42', { brightness: 50 }, 1);
+    store.markSent('42', ['brightness']);
+    store.recordState('42', { power: 'ON' }, 2);
+    return store;
+  }
+
+  it('sends on the first connect only what the earlier session left unsent', () => {
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: carriedStore(),
+    });
+    session.register(member('a', '42'));
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { power: 'ON' }),
+    ]);
+  });
+
+  it('sends everything known again on a later connect, as after any lost connection', () => {
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: carriedStore(),
+    });
+    session.register(member('a', '42'));
+    const first = connect();
+    for (const run of timers.splice(0)) run();
+    first.connected = false;
+    first.events.onOffline();
+    const before = states(first).length;
+    const second = connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(second).slice(before)).toStrictEqual([
+      stateLine('42', 2, { brightness: 50, power: 'ON' }),
+    ]);
+  });
+
+  it('sends on the first connect what this session recorded, sent or not', () => {
+    const store = carriedStore();
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: store,
+    });
+    session.register(member('a', '42'));
+    session.recordState('42', { brightness: 70 }, 3);
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { brightness: 70, power: 'ON' }),
+    ]);
+  });
+
+  it('marks what it sends, live or in the snapshot, as sent', () => {
+    const store = createDeviceStates();
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: store,
+    });
+    session.register(member('a', '42'));
+    session.recordState('42', { power: 'ON' }, 1);
+    connect();
+    for (const run of timers.splice(0)) run();
+    expect(store.deviceState('42')?.power?.isUnsent).toBe(false);
+    session.recordState('42', { brightness: 20 }, 2);
+    session.reportState(
+      { messageId: 'm1', endpointId: '42', state: { brightness: 20 } },
+      'Lamp',
+    );
+    expect(store.deviceState('42')?.brightness?.isUnsent).toBe(false);
+  });
+
+  it('keeps a value unsent while it is not connected', () => {
+    const store = createDeviceStates();
+    const { session } = setup(account, 'granted', 'now', { states: store });
+    session.register(member('a', '42'));
+    session.recordState('42', { power: 'ON' }, 1);
+    session.reportState(
+      { messageId: 'm1', endpointId: '42', state: { power: 'ON' } },
+      'Lamp',
+    );
+    expect(store.deviceState('42')?.power?.isUnsent).toBe(true);
   });
 });
 

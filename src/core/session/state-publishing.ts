@@ -15,6 +15,7 @@ import { canonicalEndpointId } from '../device-list-sync.js';
 import {
   createDeviceStates,
   type DeviceStates,
+  type SampledValue,
 } from '../state/device-state.js';
 import {
   createSnapshotSender,
@@ -45,28 +46,30 @@ import { createAvailabilityReporter } from './availability.js';
  * Encodes and publishes if connected; a dropped message leaves a debug
  * line. A message whose topic cannot be built (a username or device ID
  * that is not one topic level) is logged as an error and not sent.
+ * Returns true when the message was published.
  */
 function createPublisher(log: Logger, transport: () => Transport | undefined) {
   return (
     encode: () => Outbound,
     what: string,
     trace?: (message: Outbound) => void,
-  ): void => {
+  ): boolean => {
     let message: Outbound;
     try {
       message = encode();
     } catch (error) {
       if (transport()?.connected === true) log.error(error);
       else log.debug(`Not connected: ${what} was not sent`);
-      return;
+      return false;
     }
     trace?.(message);
     const current = transport();
     if (current?.connected) {
       current.publish(message);
-    } else {
-      log.debug(`Not connected: ${what} on ${message.topic} was not sent`);
+      return true;
     }
+    log.debug(`Not connected: ${what} on ${message.topic} was not sent`);
+    return false;
   };
 }
 
@@ -121,7 +124,8 @@ function createOutbox({
         ? handledMs
         : undefined;
     },
-    publishState: (update: StateUpdate, deviceName: unknown): void => {
+    /** Returns true when the update was published. */
+    publishState: (update: StateUpdate, deviceName: unknown): boolean =>
       publish(
         () => adapter.encodeState(account.username, update, account.installId),
         'the state update',
@@ -130,8 +134,7 @@ function createOutbox({
             `${String(deviceName)} : sending state update, topic:${topic} message:${payload}`,
           );
         },
-      );
-    },
+      ),
   };
 }
 
@@ -324,12 +327,14 @@ function livePublisher({
   mayPublish,
   snapshot,
   outbox,
+  states,
 }: {
   readonly log: Logger;
   readonly service: ReturnType<typeof createServiceGate>;
   readonly mayPublish: ReturnType<typeof createStateGate>;
   readonly snapshot: SnapshotSender;
   readonly outbox: ReturnType<typeof createOutbox>;
+  readonly states: DeviceStates;
 }) {
   return (update: StateUpdate, deviceName: unknown): void => {
     service.changed(update.endpointId);
@@ -340,8 +345,11 @@ function livePublisher({
       return;
     }
     if (!mayPublish(update, deviceName)) return;
-    snapshot.liveSent(update.endpointId, Object.keys(update.state));
-    outbox.publishState(update, deviceName);
+    const properties = Object.keys(update.state);
+    snapshot.liveSent(update.endpointId, properties);
+    if (outbox.publishState(update, deviceName)) {
+      states.markSent(update.endpointId, properties);
+    }
   };
 }
 
@@ -373,6 +381,43 @@ function entryHold({
   };
 }
 
+/** Recovered state, unless the device list says it is gone; noted as sent. */
+function recoveredPublisher({
+  mayPublish,
+  outbox,
+  states,
+}: {
+  readonly mayPublish: ReturnType<typeof createStateGate>;
+  readonly outbox: ReturnType<typeof createOutbox>;
+  readonly states: DeviceStates;
+}) {
+  return (update: StateUpdate, name: unknown): void => {
+    if (mayPublish(update, name) && outbox.publishState(update, name)) {
+      states.markSent(update.endpointId, Object.keys(update.state));
+    }
+  };
+}
+
+/**
+ * Which known values the snapshot sends. The first connect leaves out what
+ * the session before a deploy sent, so it cannot overwrite a newer report
+ * from elsewhere; later connects send everything known, as after any lost
+ * connection.
+ */
+function createReplayRule(states: DeviceStates) {
+  /** The values recorded before this session: carried over from a deploy. */
+  const carriedOver = states.recordings();
+  /** How many connections have had their command subscription granted. */
+  let announcements = 0;
+  return {
+    announced: (): void => {
+      announcements += 1;
+    },
+    replays: (sample: SampledValue): boolean =>
+      announcements > 1 || sample.isUnsent || sample.recorded > carriedOver,
+  };
+}
+
 /**
  * State to the service: live and windowed state through the service gate
  * and the device list, and the recovery drain after a connect or the
@@ -390,7 +435,8 @@ function createStateSending(
   },
 ) {
   const { outbox } = link;
-  const states = createDeviceStates();
+  const states = dependencies.states ?? createDeviceStates();
+  const replay = createReplayRule(states);
   const mayPublish = createStateGate(dependencies);
   const isConnected = (): boolean => link.transport()?.connected === true;
   /** Whether this connection's command subscription is granted. */
@@ -398,10 +444,8 @@ function createStateSending(
   const snapshot = createSnapshotSender({
     ...dependencies,
     states,
-    // Recovered state, unless the device list says it is gone.
-    publishState: (update, name) => {
-      if (mayPublish(update, name)) outbox.publishState(update, name);
-    },
+    replays: replay.replays,
+    publishState: recoveredPublisher({ mayPublish, outbox, states }),
     isConnected,
     maySend: () => isConnected() && !service.isHeld(),
   });
@@ -429,6 +473,7 @@ function createStateSending(
      */
     announced: (): void => {
       isAnnounced = true;
+      replay.announced();
       snapshot.add(link.members.allDevices());
       if (!service.isHeld()) snapshot.arm();
     },

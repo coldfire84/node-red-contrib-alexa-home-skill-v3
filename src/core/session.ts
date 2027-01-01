@@ -5,6 +5,7 @@
  */
 import type { Transport } from './ports.js';
 import type { AccountSession, SessionDependencies } from './session/types.js';
+import type { DeviceStates } from './state/device-state.js';
 import { createMembers } from './session/commands.js';
 import {
   createRefusalNote,
@@ -71,6 +72,17 @@ function createLifecycle(
   };
 }
 
+/** What the session's nodes may do with the account's known state. */
+const knownState = ({
+  recordState,
+  deviceState,
+  forgetState,
+}: DeviceStates) => ({
+  recordState,
+  deviceState,
+  forgetState,
+});
+
 export function createAccountSession(
   dependencies: SessionDependencies,
 ): AccountSession {
@@ -110,7 +122,7 @@ export function createAccountSession(
   }
 
   return {
-    ...states,
+    ...knownState(states),
     register(member) {
       members.add(member);
       // A node that registers again (same ID) must not open a second client.
