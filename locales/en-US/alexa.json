@@ -46,15 +46,16 @@
       "answerTime": "Answer time",
       "unanswered": "No answer in time",
       "waiting": "Updates waiting",
-      "since": "Counting since",
+      "since": "Node-RED started",
       "sinceStart": "__count__ since start",
       "listFetched": "fetched __age__",
       "listFailed": "refresh failed __age__",
       "listNone": "not fetched yet",
       "noAnswers": "No answered commands yet",
       "answerTimes": "__median__ median, __slowest__ slowest",
-      "note": "Last 50 answered commands, timed in Node-RED from command in to answer out. Everything here resets when Node-RED restarts.",
-      "noteSoFar": "Last 50 answered commands: __count__ so far, timed in Node-RED from command in to answer out. Everything here resets when Node-RED restarts."
+      "note": "Answer time covers the last 50 answered commands. All figures reset when Node-RED restarts.",
+      "noteSoFar": "Answer time covers the one command answered so far. All figures reset when Node-RED restarts.",
+      "noteSoFar_plural": "Answer time covers the __count__ commands answered so far. All figures reset when Node-RED restarts."
     },
     "mark": {
       "ok": "Working",

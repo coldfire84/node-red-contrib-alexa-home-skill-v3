@@ -455,7 +455,7 @@ describe('the summary', () => {
       'Answer time',
       'No answer in time',
       'Updates waiting',
-      'Counting since',
+      'Node-RED started',
     ]);
     expect(lines.slice(1, 8).map(({ value }) => value)).toStrictEqual([
       '2 since start',
