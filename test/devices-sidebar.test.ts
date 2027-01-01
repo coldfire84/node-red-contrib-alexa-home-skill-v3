@@ -80,9 +80,8 @@ interface Model {
   answerPhrases(stats: object): { value: Phrase; note: Phrase };
   needsRows(shown: object | undefined, status: object): boolean;
   nextDelay(failures: number): number;
-  propertyWords(properties: readonly string[]): string;
+  stateText(row: object): string | undefined;
   manageUrl(host: unknown): string | undefined;
-  typeWord(type: string): string;
   failurePhrase(xhr: { status: number }): Phrase;
   sendPhrase(answer: object): Phrase;
   createRequests(): { next(): number; isLatest(request: number): boolean };
@@ -239,6 +238,7 @@ const kept = (endpointId: string, extra = {}) => ({
   lastReportAt: NOW - MINUTE_MS,
   waiting: 0,
   fromServiceOnly: false,
+  values: { power: 'ON' },
   ...extra,
 });
 const device = (
@@ -251,6 +251,7 @@ const device = (
   name,
   type,
   takesCommands,
+  temperatureScale: null,
 });
 
 /** The editor smoke's fixture: 6 devices here, 3 elsewhere, 1 problem. */
@@ -297,10 +298,6 @@ const FIXTURE = {
 
 describe('the rows', () => {
   const rows = model.rowsOf(FIXTURE.overview, FIXTURE.usage);
-  const byName = (name: string) =>
-    [...rows.onBridge, ...rows.elsewhere].find(
-      (row) => row.device.name === name,
-    );
 
   it('puts devices with a node or a report here first, each list by name', () => {
     expect(rows.onBridge.map((row) => row.device.name)).toStrictEqual([
@@ -329,15 +326,13 @@ describe('the rows', () => {
       ['Attic thermostat', 'ok', undefined],
       ['Front door', 'warn', 'reason.noCommandNode'],
       ['Hall thermostat', 'ok', undefined],
-      ['Kitchen spots', 'none', 'reason.fromService'],
-      ['Living room lamp', 'none', 'reason.waiting'],
+      // The service's values only: not reported since Node-RED started.
+      ['Kitchen spots', 'none', undefined],
+      // Values waiting to be sent are not a problem.
+      ['Living room lamp', 'ok', undefined],
       // Reported through a state node set by message.
       ['Office sensor', 'ok', undefined],
     ]);
-    expect(byName('Living room lamp')?.reason).toStrictEqual({
-      key: 'reason.waiting',
-      options: { count: 2 },
-    });
   });
 
   it('counts one problem device and one node with a missing device', () => {
@@ -750,24 +745,55 @@ describe('keeping the open sidebar current', () => {
   });
 });
 
-describe('words for what is kept and for types', () => {
-  it('names each property word once, keeping a name it has no word for', () => {
-    expect(
-      model.propertyWords([
-        'brightness',
-        'colorHue',
-        'colorSaturation',
-        'power',
-      ]),
-    ).toBe('brightness, color, power');
-    expect(model.propertyWords(['someNewThing'])).toBe('someNewThing');
+describe('the state line', () => {
+  const rowWith = (
+    values: Record<string, unknown>,
+    { fromServiceOnly = false, temperatureScale = 'CELSIUS' } = {},
+  ) => ({
+    device: { ...device('1', 'Device'), temperatureScale },
+    kept: kept('1', { values, fromServiceOnly }),
   });
 
   it.each([
-    ['LIGHT', 'Light'],
-    ['TEMPERATURE_SENSOR', 'Temperature sensor'],
-  ])('words the type %s', (type, expected) => {
-    expect(model.typeWord(type)).toBe(expected);
+    [{ power: 'ON', brightness: 80 }, 'On · 80 %'],
+    [{ power: 'OFF' }, 'Off'],
+    [
+      { temperature: 21.46, thermostatMode: 'HEAT', thermostatSetPoint: 20 },
+      '21.5 °C · Heat to 20 °C',
+    ],
+    [{ thermostatSetPoint: 20 }, 'Set to 20 °C'],
+    [{ lock: 'LOCKED' }, 'Locked'],
+    [{ contact: 'NOT_DETECTED' }, 'Open'],
+    [{ motion: 'DETECTED' }, 'Motion'],
+    [{ humidity: 45 }, '45 % humidity'],
+    [{ power: 'ON', colorHue: 230, colorSaturation: 1 }, 'On · Blue'],
+    [{ colorHue: 230, colorSaturation: 0.02 }, 'White'],
+    [{ colorTemperature: 2700 }, '2700 K'],
+    [{ mute: true, volume: 20, input: 'HDMI 1' }, 'Muted · Volume 20 · HDMI 1'],
+    [{ thermostatMode: 'SOMETHING_NEW' }, 'SOMETHING_NEW'],
+  ])('words %j as %s', (values, expected) => {
+    expect(model.stateText(rowWith(values))).toBe(expected);
+  });
+
+  it('uses the device scale, and says when the values are the service’s', () => {
+    expect(
+      model.stateText(
+        rowWith(
+          { temperature: 70 },
+          {
+            fromServiceOnly: true,
+            temperatureScale: 'FAHRENHEIT',
+          },
+        ),
+      ),
+    ).toBe('70 °F · from the service');
+  });
+
+  it('says nothing when nothing is known', () => {
+    expect(model.stateText(rowWith({}))).toBeUndefined();
+    expect(
+      model.stateText({ device: device('1', 'Device'), kept: undefined }),
+    ).toBeUndefined();
   });
 });
 

@@ -58,9 +58,9 @@
       "noteSoFar_plural": "Answer time covers the __count__ commands answered so far. All figures reset when Node-RED restarts."
     },
     "mark": {
-      "ok": "Working",
-      "warn": "Problem",
-      "err": "Problem"
+      "ok": "Reported by your flows since Node-RED started",
+      "none": "Not reported by your flows since Node-RED started",
+      "warn": "Problem"
     },
     "alert": {
       "missing": "__count__ node uses a missing device",
@@ -78,10 +78,6 @@
     },
     "reason": {
       "noCommandNode": "No command node",
-      "noReport": "No report yet",
-      "fromService": "From the service",
-      "waiting": "__count__ update waiting",
-      "waiting_plural": "__count__ updates waiting",
       "missing": "Device not on the account"
     },
     "kind": {
@@ -99,37 +95,6 @@
     },
     "moreDevices": "__count__ more device not shown",
     "moreDevices_plural": "__count__ more devices not shown",
-    "fromMessages": "Reported by a state node set by message",
-    "lastKnown": "Last known: __properties__",
-    "type": {
-      "SMARTLOCK": "Smart lock",
-      "SMARTPLUG": "Smart plug",
-      "TV": "TV",
-      "GAME_CONSOLE": "Game console",
-      "SCENE_TRIGGER": "Scene"
-    },
-    "property": {
-      "brightness": "brightness",
-      "colorBrightness": "color",
-      "colorHue": "color",
-      "colorSaturation": "color",
-      "colorTemperature": "color temperature",
-      "contact": "contact",
-      "humidity": "humidity",
-      "input": "input",
-      "lock": "lock",
-      "mode": "mode",
-      "motion": "motion",
-      "mute": "mute",
-      "percentage": "percentage",
-      "playback": "playback",
-      "power": "power",
-      "rangeValue": "level",
-      "temperature": "temperature",
-      "thermostatMode": "thermostat mode",
-      "thermostatSetPoint": "setpoint",
-      "volume": "volume"
-    },
     "action": {
       "showNode": "Show node",
       "showNodes": "Show nodes",
@@ -141,7 +106,8 @@
       "refresh": "Refresh",
       "manage": "Manage devices",
       "more": "More actions",
-      "details": "Details"
+      "details": "Details",
+      "showKind": "Show the __kind__ node for __name__"
     },
     "confirm": {
       "clear": "Clear the last known state for __account__? Node-RED will wait for your flows to report again."
@@ -159,6 +125,57 @@
       "serviceUnavailable": "The service is unavailable. Node-RED sends the state when it is back.",
       "cleared": "Cleared. Node-RED will wait for your flows to report again.",
       "updated": "Updated."
+    },
+    "value": {
+      "power": {
+        "ON": "On",
+        "OFF": "Off"
+      },
+      "lock": {
+        "LOCKED": "Locked",
+        "UNLOCKED": "Unlocked"
+      },
+      "contact": {
+        "DETECTED": "Closed",
+        "NOT_DETECTED": "Open"
+      },
+      "motion": {
+        "DETECTED": "Motion",
+        "NOT_DETECTED": "No motion"
+      },
+      "mode": {
+        "HEAT": "Heat",
+        "COOL": "Cool",
+        "AUTO": "Auto",
+        "ECO": "Eco",
+        "OFF": "Off",
+        "EM_HEAT": "Emergency heat"
+      },
+      "playback": {
+        "PLAY": "Playing",
+        "PAUSE": "Paused",
+        "STOP": "Stopped"
+      },
+      "hue": {
+        "red": "Red",
+        "orange": "Orange",
+        "yellow": "Yellow",
+        "green": "Green",
+        "cyan": "Cyan",
+        "blue": "Blue",
+        "purple": "Purple",
+        "pink": "Pink",
+        "white": "White"
+      },
+      "percent": "__value__ %",
+      "kelvin": "__value__ K",
+      "humidity": "__value__ % humidity",
+      "volume": "Volume __value__",
+      "level": "Level __value__",
+      "muted": "Muted",
+      "setTo": "Set to __target__",
+      "modeTo": "__mode__ to __target__",
+      "fromService": "from the service"
     }
   }
 }

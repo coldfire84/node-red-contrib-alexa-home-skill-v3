@@ -18,14 +18,13 @@ const model = {
   answerPhrases,
   needsRows,
   nextDelay,
-  propertyWords,
   manageUrl,
-  typeWord,
   failurePhrase,
   sendPhrase,
   createRequests,
   createLive,
   aged,
+  stateText,
 };
 
 /** The panel's times moved on to now, drawn again (live.ts). */
@@ -75,7 +74,6 @@ function createSidebar() {
     isBridgeOpen: true,
     isElsewhereOpen: false,
     isMissingOpen: false,
-    openRows: new Set(),
     overview: undefined,
     status: undefined,
     failure: undefined,
@@ -111,7 +109,6 @@ function createSidebar() {
   });
   view.accounts.on('change', () => {
     panel.accountId = asText(view.accounts.val());
-    panel.openRows.clear();
     panel.overview = undefined;
     panel.status = undefined;
     live.switched();

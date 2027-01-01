@@ -1,114 +1,64 @@
 /*
- * Drawing the list: rows, their details, groups, Problems and the empty
- * states, and render(), which draws everything below the header.
+ * Drawing the list: rows, groups, Problems and the empty states, and
+ * render(), which draws everything below the header.
  */
 
-/** A line of a row's details: an icon and a text. */
-const detailLine = (iconName: string, text: string): JQuery =>
-  $('<li/>').append(icon(iconName), $('<span/>').text(text));
+/** A device's name, or its ID when it has none. */
+const nameOf = (row: Row): string =>
+  row.device.name === '' ? row.device.endpointId : row.device.name;
 
-/** The node buttons of a row's details: each shows its node. */
-function nodeItems(row: Row, usage: Usage): JQuery[] {
-  const nodes = [
-    ...(usage.commands.get(row.id) ?? []).map((node) => ({
-      node,
-      kind: 'command',
-      iconName: 'fa-sign-in',
-    })),
-    ...(usage.states.get(row.id) ?? []).map((node) => ({
-      node,
-      kind: 'state',
-      iconName: 'fa-sign-out',
-    })),
-  ];
-  return nodes.map(({ node, kind, iconName }) =>
-    $('<li/>').append(
-      buttonOf('node', `node:${node.id}`)
-        .attr('title', tr('action.showOnCanvas'))
-        .append(
-          icon(iconName),
-          $('<span/>').text(node.name),
-          el('span', 'kind', tr(`kind.${kind}`)),
-        )
-        .on('click', reveal(node)),
-    ),
-  );
-}
-
-/** The open part of a row: the type, its nodes, what is kept. */
-function rowDetail(row: Row, usage: Usage): JQuery {
-  const detail = $('<ul/>', { class: 'ashv3-devices-detail' });
-  const { type } = row.device;
-  if (type !== '') {
-    detail.append(
-      detailLine(
-        'fa-tag',
-        tr(`type.${type}`, { defaultValue: typeWord(type) }),
-      ),
-    );
-  }
-  detail.append(nodeItems(row, usage));
-  if (
-    !usage.states.has(row.id) &&
-    usage.hasMessageDevice &&
-    row.kept !== undefined &&
-    !row.kept.fromServiceOnly
-  ) {
-    detail.append(detailLine('fa-sign-out', tr('fromMessages')));
-  }
-  if (row.kept !== undefined && row.kept.properties.length > 0) {
-    detail.append(
-      detailLine(
-        'fa-history',
-        tr('lastKnown', { properties: propertyWords(row.kept.properties) }),
-      ),
-    );
-  }
-  return detail;
-}
-
-/** One device on this bridge: a button that opens its details. */
-function deviceItem(
-  panel: Panel,
-  row: Row,
-  {
-    usage,
-    now,
-    handlers,
-  }: {
-    readonly usage: Usage;
-    readonly now: number;
-    readonly handlers: Handlers;
-  },
-): JQuery {
-  const isOpen = panel.openRows.has(row.id);
+/** The age of the device's last report, or an en dash before the first. */
+const ageOf = (row: Row, now: number): string => {
   const at = row.kept?.lastReportAt ?? null;
-  const button = buttonOf('row', `row:${row.id}`).append(
-    icon('fa-angle-right ashv3-devices-chevron'),
-    markOfKind(row.mark, true),
-    el(
-      'span',
-      'name',
-      row.device.name === '' ? row.device.endpointId : row.device.name,
-    ),
-    el(
-      'span',
-      'age',
-      at === null || row.kept?.fromServiceOnly === true
-        ? ''
-        : say(agePhrase(now, at)),
-    ),
-  );
-  if (row.reason !== undefined) {
-    button.append(el('span', 'reason', say(row.reason)).addClass(row.mark));
+  return row.mark === 'none' || at === null ? '–' : say(agePhrase(now, at));
+};
+
+/** The two links of a device with a command node and a state node. */
+function nodeLinks(row: Row, nodes: readonly [NodeRef, NodeRef]): JQuery {
+  const links = el('span', 'links');
+  for (const [kind, node] of [
+    ['command', nodes[0]],
+    ['state', nodes[1]],
+  ] as const) {
+    const label = tr('action.showKind', {
+      kind: tr(`kind.${kind}`),
+      name: nameOf(row),
+    });
+    buttonOf('link-node', `${kind}:${node.id}`)
+      .attr({ 'aria-label': label, title: label })
+      .text(tr(`kind.${kind}`))
+      .on('click', reveal(node))
+      .appendTo(links);
   }
-  const detail = rowDetail(row, usage);
-  disclosure(button, isOpen, detail).on('click', () => {
-    if (panel.openRows.has(row.id)) panel.openRows.delete(row.id);
-    else panel.openRows.add(row.id);
-    handlers.redraw();
-  });
-  return $('<li/>').append(button, detail);
+  return links;
+}
+
+/**
+ * One device on this bridge, on one line: its mark, its name and the age
+ * of its last report, with one line below: the reason for a problem, else
+ * its state. The row shows its node on the canvas; with a command node and
+ * a state node, the row has a link to each instead.
+ */
+function deviceItem(row: Row, usage: Usage, now: number): JQuery {
+  const command = usage.commands.get(row.id)?.[0];
+  const state = usage.states.get(row.id)?.[0];
+  const only = command ?? state;
+  const hasBoth = command !== undefined && state !== undefined;
+  const line =
+    only === undefined || hasBoth
+      ? el('div', 'row')
+      : buttonOf('row', `row:${row.id}`)
+          .attr('title', tr('action.showOnCanvas'))
+          .on('click', reveal(only));
+  line.append(
+    markOfKind(row.mark, true),
+    el('span', 'name', nameOf(row)),
+    hasBoth ? nodeLinks(row, [command, state]) : $('<span/>'),
+    el('span', 'age', ageOf(row, now)),
+  );
+  const below = row.reason === undefined ? stateText(row) : say(row.reason);
+  if (below !== undefined) line.append(el('span', 'reason', below));
+  return $('<li/>').append(line);
 }
 
 /** A node whose device is not on the account, under Problems. */
@@ -117,11 +67,11 @@ const missingItem = (node: NodeRef): JQuery =>
     buttonOf('row', `missing:${node.id}`)
       .attr('title', tr('action.showOnCanvas'))
       .append(
-        $('<span/>'),
-        markOfKind('err', true),
+        markOfKind('warn', true),
         el('span', 'name', node.name),
+        $('<span/>'),
         el('span', 'age', ''),
-        el('span', 'reason', tr('reason.missing')).addClass('err'),
+        el('span', 'reason', tr('reason.missing')),
       )
       .on('click', reveal(node)),
   );
@@ -191,13 +141,11 @@ function allList(
 ): JQuery[] {
   const { handlers } = context;
   const bridge = $('<ul/>', { class: LIST_CLASS }).append(
-    rows.onBridge.map((row) => deviceItem(panel, row, context)),
+    rows.onBridge.map((row) => deviceItem(row, context.usage, context.now)),
   );
   const elsewhere = $('<ul/>', { class: LIST_CLASS }).append(
     rows.elsewhere.map((row) =>
-      $('<li/>', { class: 'ashv3-devices-plain' }).text(
-        row.device.name === '' ? row.device.endpointId : row.device.name,
-      ),
+      $('<li/>', { class: 'ashv3-devices-plain' }).text(nameOf(row)),
     ),
   );
   return [
@@ -230,7 +178,6 @@ function allList(
 
 /** Under Problems: the nodes with a missing device, then the devices. */
 function problemsList(
-  panel: Panel,
   onBridge: readonly Row[],
   context: {
     readonly usage: Usage;
@@ -245,7 +192,7 @@ function problemsList(
   }
   return $('<ul/>', { class: LIST_CLASS }).append(
     context.missing.map(missingItem),
-    problems.map((row) => deviceItem(panel, row, context)),
+    problems.map((row) => deviceItem(row, context.usage, context.now)),
   );
 }
 
@@ -293,7 +240,7 @@ function renderBody(
   const rows = rowsOf(overview, usage);
   const context = { usage, now: status.now, handlers };
   if (panel.filter === 'problems') {
-    body.append(problemsList(panel, rows.onBridge, { ...context, missing }));
+    body.append(problemsList(rows.onBridge, { ...context, missing }));
   } else if (overview.devices.length === 0) {
     body.append(emptyList(overview, handlers));
   } else {

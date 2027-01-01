@@ -74,7 +74,11 @@ function missingNodes(usage: Usage, missing: readonly string[]): NodeRef[] {
 const isReported = (kept: Kept | undefined): boolean =>
   kept !== undefined && !kept.fromServiceOnly && kept.lastReportAt !== null;
 
-/** The mark and the reason of a device, from what can be acted on. */
+/**
+ * The mark of a device: a warning, with its reason, only for what can be
+ * acted on; else green once a flow reported it since Node-RED started,
+ * grey before.
+ */
 function markOf(
   usage: Usage,
   device: Pick<Row, 'id' | 'device'>,
@@ -86,19 +90,7 @@ function markOf(
   if (hasCommands && usage.states.has(id) && !usage.commands.has(id)) {
     return { mark: 'warn', reason: { key: 'reason.noCommandNode' } };
   }
-  if (kept?.fromServiceOnly === true) {
-    return { mark: 'none', reason: { key: 'reason.fromService' } };
-  }
-  if (!isReported(kept)) {
-    return { mark: 'none', reason: { key: 'reason.noReport' } };
-  }
-  const waiting = kept?.waiting ?? 0;
-  return waiting > 0
-    ? {
-        mark: 'none',
-        reason: { key: 'reason.waiting', options: { count: waiting } },
-      }
-    : { mark: 'ok', reason: undefined };
+  return { mark: isReported(kept) ? 'ok' : 'none', reason: undefined };
 }
 
 /** A device as a row. */
@@ -139,18 +131,4 @@ function rowsOf(overview: Overview, usage: Usage) {
     onBridge: rows.filter(({ isOnBridge }) => isOnBridge),
     elsewhere: rows.filter(({ isOnBridge }) => !isOnBridge),
   };
-}
-
-/** The words for the properties kept, each once, in order. */
-const propertyWords = (properties: readonly string[]): string =>
-  [
-    ...new Set(
-      properties.map((name) => tr(`property.${name}`, { defaultValue: name })),
-    ),
-  ].join(', ');
-
-/** A type as people read it: LIGHT is "Light". */
-function typeWord(type: string): string {
-  const lower = type.toLowerCase().replace(/_/gu, ' ');
-  return lower.charAt(0).toUpperCase() + lower.slice(1);
 }

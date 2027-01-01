@@ -48,6 +48,8 @@ interface ListedDevice {
   readonly type: string;
   /** False for a device that only reports: it needs no command node. */
   readonly takesCommands: boolean;
+  /** CELSIUS or FAHRENHEIT, for a device with a temperature. */
+  readonly temperatureScale: string | null;
 }
 
 interface Kept {
@@ -56,6 +58,8 @@ interface Kept {
   readonly lastReportAt: number | null;
   readonly waiting: number;
   readonly fromServiceOnly: boolean;
+  /** The flow's values, else the service's. */
+  readonly values: Readonly<Record<string, string | number | boolean>>;
 }
 
 /** A node as the editor holds it, saved or not. */

@@ -7,7 +7,7 @@ const ROOT = '.ashv3-devices';
 const STYLE = [
   // Theme colours moved toward the main text colour: readable (4.5:1) in
   // the light and dark themes of Node-RED 4 and 5 alike.
-  `${ROOT}{--ashv3-muted:color-mix(in srgb,var(--red-ui-secondary-text-color) 50%,var(--red-ui-primary-text-color));--ashv3-warn:color-mix(in srgb,var(--red-ui-text-color-warning) 55%,var(--red-ui-primary-text-color));--ashv3-ok:color-mix(in srgb,var(--red-ui-text-color-success) 75%,var(--red-ui-primary-text-color));--ashv3-err:color-mix(in srgb,var(--red-ui-text-color-error) 75%,var(--red-ui-primary-text-color));box-sizing:border-box;display:flex;flex-direction:column;height:100%;container-type:inline-size;font-size:13px;color:var(--red-ui-primary-text-color)}`,
+  `${ROOT}{--ashv3-muted:color-mix(in srgb,var(--red-ui-secondary-text-color) 50%,var(--red-ui-primary-text-color));--ashv3-warn:color-mix(in srgb,var(--red-ui-text-color-warning) 55%,var(--red-ui-primary-text-color));--ashv3-ok:color-mix(in srgb,var(--red-ui-text-color-success) 75%,var(--red-ui-primary-text-color));--ashv3-err:color-mix(in srgb,var(--red-ui-text-color-error) 75%,var(--red-ui-primary-text-color));box-sizing:border-box;position:absolute;inset:0;overflow:hidden;display:flex;flex-direction:column;container-type:inline-size;font-size:13px;color:var(--red-ui-primary-text-color)}`,
   `${ROOT} *{box-sizing:border-box}`,
   `${ROOT} button{font:inherit}`,
   `${ROOT} .red-ui-sidebar-header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px}`,
@@ -30,10 +30,11 @@ const STYLE = [
   `${ROOT}-details dd{margin:0;color:var(--red-ui-primary-text-color);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}`,
   `${ROOT}-note{grid-column:1 / 3;margin-top:3px}`,
   `${ROOT}-mark{flex:0 0 auto;width:12px;text-align:center;font-size:12px}`,
-  `${ROOT}-mark.ok .fa{font-size:9px;color:var(--ashv3-ok)}`,
+  `${ROOT}-mark.ok .fa,${ROOT}-mark.none .fa{font-size:9px;color:var(--ashv3-ok)}`,
+  `${ROOT}-mark.none .fa{color:var(--ashv3-muted)}`,
   `${ROOT}-mark.warn{color:var(--ashv3-warn)}`,
   `${ROOT}-mark.err{color:var(--ashv3-err)}`,
-  `${ROOT}-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}`,
+  `${ROOT}-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}`,
   `${ROOT}-alert{display:flex;align-items:flex-start;flex-wrap:wrap;gap:4px 8px;padding:5px 8px 5px 10px;font-size:12px;border-bottom:1px solid var(--red-ui-secondary-border-color);border-left:3px solid var(--ashv3-err);background:var(--red-ui-form-tips-background)}`,
   `${ROOT}-alert.warn{border-left-color:var(--ashv3-warn)}`,
   `${ROOT}-alert-text{flex:1 1 120px;min-width:0;overflow-wrap:anywhere}`,
@@ -42,7 +43,10 @@ const STYLE = [
   `${ROOT}-filter.red-ui-sidebar-header{justify-content:flex-start;padding:5px 8px}`,
   `${ROOT}-filter .button-group{display:inline-flex}`,
   `${ROOT}-filter .red-ui-sidebar-header-button-toggle{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;font-size:12px}`,
-  `${ROOT}-body{flex:1 1 auto;overflow-y:auto}`,
+  // One scroll area: the list. Fixed parts keep their height; the list
+  // is positioned so the hidden screen-reader texts stay inside it.
+  `${ROOT}>*{flex:0 0 auto}`,
+  `${ROOT}>${ROOT}-body{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto}`,
   `${ROOT}-group{display:flex;width:100%;align-items:center;gap:6px;padding:5px 8px;border:none;border-bottom:1px solid var(--red-ui-secondary-border-color);background:var(--red-ui-palette-header-background, var(--red-ui-secondary-background));font-weight:600;font-size:12px;text-align:left;cursor:pointer;color:var(--red-ui-primary-text-color)}`,
   `${ROOT}-group .fa{width:12px;transition:transform .15s}`,
   `${ROOT}-group[aria-expanded=false] .fa{transform:rotate(-90deg)}`,
@@ -50,22 +54,20 @@ const STYLE = [
   `${ROOT}-filter .selected ${ROOT}-count{color:inherit}`,
   `${ROOT} ul${ROOT}-list{list-style:none;margin:0;padding:0}`,
   `${ROOT}-list>li{border-bottom:1px solid var(--red-ui-secondary-border-color)}`,
-  `${ROOT}-row{display:grid;grid-template-columns:12px 12px minmax(0,1fr) auto;column-gap:6px;align-items:center;width:100%;padding:6px 10px 6px 6px;border:none;background:none;text-align:left;cursor:pointer;color:inherit}`,
-  `${ROOT}-row:hover,${ROOT}-node:hover{background:var(--red-ui-list-item-background-hover, var(--red-ui-secondary-background-hover))}`,
-  `${ROOT}-chevron{font-size:12px;color:var(--ashv3-muted)}`,
-  `${ROOT}-row[aria-expanded=true] ${ROOT}-chevron{transform:rotate(90deg)}`,
+  `${ROOT}-row{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;column-gap:6px;align-items:center;width:100%;padding:6px 10px;border:none;background:none;text-align:left;color:inherit}`,
+  `button${ROOT}-row{cursor:pointer}`,
+  `button${ROOT}-row:hover{background:var(--red-ui-list-item-background-hover, var(--red-ui-secondary-background-hover))}`,
+  `${ROOT}-links{display:flex;gap:4px}`,
+  `${ROOT}-links button{height:18px;padding:0 5px;border:1px solid var(--red-ui-secondary-border-color);border-radius:2px;background:var(--red-ui-secondary-background);font-size:11px;line-height:16px;color:var(--red-ui-primary-text-color);cursor:pointer}`,
+  `${ROOT}-links button:hover{background:var(--red-ui-list-item-background-hover, var(--red-ui-secondary-background-hover))}`,
+  // A narrow sidebar puts the links on a line of their own.
+  `@container (max-width:240px){${ROOT}-links{grid-column:2 / 5;grid-row:3;margin-top:3px}}`,
   `${ROOT}-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
   `${ROOT}-age{font-size:11px;color:var(--ashv3-muted);white-space:nowrap;font-variant-numeric:tabular-nums}`,
-  `${ROOT}-reason{grid-column:3 / 5;font-size:11px;line-height:16px;color:var(--ashv3-muted)}`,
   // Reasons stay in the muted text colour: the mark beside the name
   // carries the colour, and yellow text is hard to read on white.
-  `${ROOT} ul${ROOT}-detail{list-style:none;margin:0;padding:0 10px 6px 30px;font-size:12px}`,
-  `${ROOT}-detail li{display:flex;align-items:center;gap:6px;padding:2px 0;color:var(--ashv3-muted);font-size:11px}`,
-  `${ROOT}-detail .fa{width:14px;text-align:center}`,
-  `${ROOT}-node{display:flex;align-items:center;gap:6px;width:100%;min-width:0;padding:2px 4px;margin-left:-4px;border:none;border-radius:2px;background:none;text-align:left;cursor:pointer;color:var(--red-ui-primary-text-color);font-size:12px}`,
-  `${ROOT}-node>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
-  `${ROOT}-kind{margin-left:auto;font-size:11px;color:var(--ashv3-muted)}`,
-  `${ROOT}-plain{padding:6px 10px 6px 30px}`,
+  `${ROOT}-reason{grid-column:2 / 5;font-size:11px;line-height:16px;color:var(--ashv3-muted);overflow-wrap:anywhere}`,
+  `${ROOT}-plain{padding:6px 10px 6px 28px}`,
   `${ROOT}-empty{padding:20px 16px;text-align:center;color:var(--ashv3-muted);font-size:12px;line-height:18px}`,
   `${ROOT}-empty strong{display:block;color:var(--red-ui-primary-text-color);font-size:13px;margin-bottom:2px}`,
   `${ROOT}-empty .red-ui-button{margin-top:10px}`,
@@ -94,6 +96,7 @@ const icon = (name: string): JQuery =>
 
 const MARK_ICONS: Readonly<Record<string, string>> = {
   ok: 'fa-circle',
+  none: 'fa-circle',
   warn: 'fa-exclamation-triangle',
   err: 'fa-times-circle',
 };
@@ -104,7 +107,10 @@ function markOfKind(kind: string, isSpoken: boolean): JQuery {
   const name = MARK_ICONS[kind];
   if (name === undefined) return mark;
   mark.append(icon(name));
-  if (isSpoken) mark.append(el('span', 'sr', tr(`mark.${kind}`)));
+  if (isSpoken) {
+    const meaning = tr(`mark.${kind}`);
+    mark.attr('title', meaning).append(el('span', 'sr', meaning));
+  }
   return mark;
 }
 
@@ -187,8 +193,6 @@ interface Panel {
   isBridgeOpen: boolean;
   isElsewhereOpen: boolean;
   isMissingOpen: boolean;
-  /** The devices whose rows are open, by canonical ID. */
-  readonly openRows: Set<string>;
   overview: Overview | undefined;
   status: Status | undefined;
   /** Why the last read failed; undefined once one works. */
