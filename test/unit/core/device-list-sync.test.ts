@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  ANNOUNCE_JITTER_MS,
-  GAP_JITTER_MS,
-  MIN_FETCH_GAP_MS,
   RETRY_FIRST_MS,
   RETRY_MAX_MS,
   REFRESH_GAP_MS,
@@ -65,9 +62,8 @@ function setup(random = () => 0.5) {
     const resolve = answers.shift();
     if (!resolve) throw new Error('no fetch running');
     resolve(result);
-    await vi.waitFor(() => {
-      expect(answers).toHaveLength(0);
-    });
+    // A macrotask: every callback of the fetch's handling has run by then.
+    await new Promise((settled) => setTimeout(settled, 0));
     for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
   };
   /** Moves the time on by ms, running the timers due on the way. */
@@ -172,52 +168,44 @@ describe('createDeviceListSync', () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it('does not fetch for the editor while a retry is due, or within 30 s of a fetch', async () => {
+  it('does not fetch for the editor while a retry is due, or within 5 s of a fetch', async () => {
     const { sync, fetch, answer, time, timers } = setup();
     await Promise.all([
       sync.fetchNow(),
       answer({ ok: false, message: 'HTTP 503' }),
     ]);
     expect(timers).toHaveLength(1);
-    time.now = MIN_FETCH_GAP_MS * 10;
+    time.now = REFRESH_GAP_MS * 10;
     await sync.fetchNow();
     expect(fetch).toHaveBeenCalledOnce();
 
     const fresh = setup();
     await Promise.all([fresh.sync.fetchNow(), fresh.answer(list(5))]);
-    fresh.time.now = MIN_FETCH_GAP_MS - 1;
+    fresh.time.now = REFRESH_GAP_MS - 1;
     await fresh.sync.fetchNow();
     expect(fresh.fetch).toHaveBeenCalledOnce();
-    fresh.time.now = MIN_FETCH_GAP_MS;
+    fresh.time.now = REFRESH_GAP_MS;
     void fresh.sync.fetchNow();
     expect(fresh.fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('fetches when a different revision is announced, once for several', async () => {
-    const { sync, fetch, runTimer, answer, timers } = await current();
+  it('fetches at once when a different revision is announced, and once more for those announced during the fetch', async () => {
+    const { sync, fetch, answer, timers } = await current();
     sync.announced(3);
-    expect(timers).toEqual([]);
+    expect(fetch).toHaveBeenCalledOnce();
+    // Just after the last fetch: no wait.
     sync.announced(4);
-    sync.announced(5);
-    expect(timers).toHaveLength(1);
-    // The previous fetch started at the start wait: 30 s must pass first.
-    runTimer();
-    // Announced while the fetch runs: the rule applies once it ends.
-    sync.announced(6);
+    expect(fetch).toHaveBeenCalledTimes(2);
     expect(timers).toEqual([]);
-    await answer(list(5, '1'));
-    expect(timers).toHaveLength(1);
-    runTimer();
+    sync.announced(5);
+    sync.announced(6);
+    await answer(list(4, '1'));
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(timers).toEqual([]);
     await answer(list(6, '1'));
     expect(timers).toEqual([]);
     expect(fetch).toHaveBeenCalledTimes(3);
-  });
-
-  it('waits up to 10 s after an announcement once 30 s have passed', async () => {
-    const { sync, runTimer, time } = await current();
-    time.now += MIN_FETCH_GAP_MS * 2;
-    sync.announced(4);
-    expect(runTimer()).toBe(ANNOUNCE_JITTER_MS / 2);
+    expect(sync.isMissing('5')).toBe(true);
   });
 
   it('ignores an announced revision that is no safe non-negative integer', async () => {
@@ -238,30 +226,28 @@ describe('createDeviceListSync', () => {
       await answer({ ok: false, message: 'HTTP 503' });
       waits.push(runTimer());
     }
-    // Up to 60 s the 30 s gap and its own random wait hold each fetch back.
     expect(waits.slice(0, 4)).toEqual([
-      MIN_FETCH_GAP_MS + GAP_JITTER_MS,
-      MIN_FETCH_GAP_MS + GAP_JITTER_MS,
+      RETRY_FIRST_MS,
+      RETRY_FIRST_MS * 2,
       RETRY_FIRST_MS * 4,
       RETRY_FIRST_MS * 8,
     ]);
     expect(waits.slice(-2)).toEqual([RETRY_MAX_MS, RETRY_MAX_MS]);
     expect(log.warn).toHaveBeenCalledExactlyOnceWith(
-      'Could not fetch the device list for account alice: HTTP 503. Trying again in 60 s; until then state is sent for every device.',
+      'Could not fetch the device list for account alice: HTTP 503. Trying again in 15 s; until then state is sent for every device.',
     );
   });
 
   it.each([401, 403])(
     'does not try again on a timer after HTTP %i, and warns once',
     async (status) => {
-      const { sync, log, fetch, runTimer, answer, timers, advance } = setup();
+      const { sync, log, fetch, answer, timers, advance } = setup();
       const refused = {
         ok: false,
         message: `web.example returned HTTP ${String(status)}`,
         isRefused: true,
       } as const;
       sync.announced(4);
-      runTimer();
       await answer(refused);
       expect(timers).toEqual([]);
       expect(sync.isMissing('5')).toBe(false);
@@ -273,9 +259,7 @@ describe('createDeviceListSync', () => {
       sync.announced(4);
       expect(timers).toEqual([]);
       // A new revision does, once.
-      advance(MIN_FETCH_GAP_MS + GAP_JITTER_MS);
       sync.announced(5);
-      runTimer();
       await answer(refused);
       expect(timers).toEqual([]);
       expect(fetch).toHaveBeenCalledTimes(2);
@@ -292,7 +276,6 @@ describe('createDeviceListSync', () => {
   it('stops the back-off once a fetch gives the announced list', async () => {
     const { sync, runTimer, answer, timers } = setup();
     sync.announced(4);
-    runTimer();
     await answer({ ok: false, message: 'HTTP 503' });
     runTimer();
     await answer({ ok: false, message: 'network error' });
@@ -312,50 +295,34 @@ describe('createDeviceListSync', () => {
       await answer({ ok: false, message: 'HTTP 503' });
       waits.push(runTimer());
     }
-    // Back-offs of 7.5 s, 15 s and 30 s: never under the 30 s gap.
+    // Back-offs of 15 s, 30 s and 60 s, each at half.
     expect(waits).toEqual([
-      MIN_FETCH_GAP_MS,
-      MIN_FETCH_GAP_MS,
+      RETRY_FIRST_MS / 2,
+      RETRY_FIRST_MS,
       RETRY_FIRST_MS * 2,
     ]);
   });
 
-  it('adds a random wait of up to 30 s to the 30 s gap, so failures together do not retry together', async () => {
-    const waits = await Promise.all(
-      [0, 0.5].map(async (random) => {
-        const { sync, runTimer, answer } = setup(() => random);
-        await Promise.all([
-          sync.fetchNow(),
-          answer({ ok: false, message: 'HTTP 503' }),
-        ]);
-        return runTimer();
-      }),
-    );
-    expect(waits).toEqual([
-      MIN_FETCH_GAP_MS,
-      MIN_FETCH_GAP_MS + GAP_JITTER_MS / 2,
-    ]);
-  });
-
   /**
-   * After a list at the wrong revision: nothing is held back, one retry is
-   * due, and the list at the announced revision is then trusted.
+   * After a list fetched while another revision was announced: nothing is
+   * held back, it is fetched again at once, and the list at the announced
+   * revision is then trusted.
    */
-  async function expectRetryAt(
+  async function expectFetchedAgainAt(
     {
-      runTimer,
+      answers,
       answer,
       timers,
       sync,
     }: Pick<
       Awaited<ReturnType<typeof current>>,
-      'runTimer' | 'answer' | 'timers' | 'sync'
+      'answers' | 'answer' | 'timers' | 'sync'
     >,
     revision: number,
   ): Promise<void> {
     expect(sync.isMissing('5')).toBe(false);
-    expect(timers).toHaveLength(1);
-    runTimer();
+    expect(timers).toEqual([]);
+    expect(answers).toHaveLength(1);
     await answer(list(revision, '1', '5'));
     expect(timers).toEqual([]);
     expect(sync.isMissing('5')).toBe(false);
@@ -374,7 +341,8 @@ describe('createDeviceListSync', () => {
     const { sync, fetch, runTimer, answer, timers } = await current();
     sync.announced(9);
     for (let attempt = 0; attempt < 12; attempt += 1) {
-      runTimer();
+      // The first is fetched at once, the others after a back-off.
+      if (attempt > 0) runTimer();
       await answer(list(3, '1'));
       expect(sync.isMissing('5')).toBe(false);
     }
@@ -383,72 +351,70 @@ describe('createDeviceListSync', () => {
   });
 
   it('follows a reset announced while a fetch runs', async () => {
-    const { sync, runTimer, answer, timers } = await current(11);
+    const { sync, answers, answer, timers } = await current(11);
     sync.announced(12);
-    runTimer();
     // A restored service announces 2 while revision 12 is on its way.
     sync.announced(2);
     await answer(list(12, '1'));
-    await expectRetryAt({ runTimer, answer, timers, sync }, 2);
+    await expectFetchedAgainAt({ answers, answer, timers, sync }, 2);
   });
 
   it('follows a restore to a revision between the one held and the one announced', async () => {
-    const { sync, runTimer, answer, timers } = await current();
+    const { sync, answer, timers } = await current();
     sync.announced(9);
-    runTimer();
     await answer(list(3, '1'));
     // The service is restored to revision 5, then changes to 6.
     sync.announced(5);
-    runTimer();
     await answer(list(5, '1'));
     expect(timers).toEqual([]);
     expect(sync.isMissing('7')).toBe(true);
     sync.announced(6);
-    runTimer();
     await answer(list(6, '1', '7'));
     expect(sync.isMissing('7')).toBe(false);
     expect(sync.isMissing('8')).toBe(true);
   });
 
   it('fetches again after a list without a revision, and for a newer announcement', async () => {
-    const { sync, runTimer, answer, timers } = setup();
+    const { sync, fetch, runTimer, answer, timers } = setup();
     sync.start();
     runTimer();
     await answer(list(undefined, '1'));
     sync.announced(0);
     expect(sync.isMissing('5')).toBe(false);
-    expect(timers).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
     sync.announced(7);
-    runTimer();
+    await answer(list(0, '1'));
+    // 7 came during that fetch: fetched at once once it ended.
     await answer(list(7, '1'));
     expect(timers).toEqual([]);
     expect(sync.isMissing('5')).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('recovers from a stale, too-high retained revision once the real one is announced', async () => {
     const { sync, fetch, runTimer, answer, timers } = await current(10);
     sync.announced(100);
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      runTimer();
+      if (attempt > 0) runTimer();
       await answer(list(10, '1'));
     }
     expect(sync.isMissing('5')).toBe(false);
-    // The real revision 11, while a retry waits up to 10 minutes.
+    // The real revision 11, while a retry waits up to 10 minutes: at once.
     sync.announced(11);
-    expect(runTimer()).toBeLessThanOrEqual(MIN_FETCH_GAP_MS + GAP_JITTER_MS);
     await answer(list(11, '1'));
     expect(timers).toEqual([]);
     expect(sync.isMissing('5')).toBe(true);
     expect(fetch).toHaveBeenCalledTimes(10);
   });
 
-  it('fetches at most once per 30 s however often a lower revision is replayed', async () => {
+  it('fetches one at a time however often a lower revision is replayed', async () => {
     const { sync, fetch, answers, advance } = await current(12);
     const minutes = 10;
     for (let tick = 0; tick < (minutes * 60_000) / 100; tick += 1) {
       // Revision 11 replayed every 100 ms; the service's 12 every 7 s.
       if (tick % 70 === 0) sync.announced(12);
       sync.announced(11);
+      expect(answers.length).toBeLessThanOrEqual(1);
       advance(100);
       for (const resolve of answers.splice(0)) resolve(list(12, '1'));
       await Promise.resolve();
@@ -457,37 +423,34 @@ describe('createDeviceListSync', () => {
     }
     const fetches = fetch.mock.calls.length - 1;
     expect(fetches).toBeGreaterThan(0);
-    expect(fetches).toBeLessThanOrEqual((minutes * 60_000) / MIN_FETCH_GAP_MS);
   });
 
   it('fetches after a restore and a return to the revision held before the fetch', async () => {
-    const { sync, fetch, runTimer, answer, timers } = await current(9);
-    // Restored to 5, then back at 9 (with other devices) before the fetch.
+    const { sync, fetch, answer, timers } = await current(9);
+    // Restored to 5, then back at 9 (with other devices) during the fetch.
     sync.announced(5);
     sync.announced(9);
     expect(sync.isMissing('5')).toBe(false);
-    expect(timers).toHaveLength(1);
-    runTimer();
+    await answer(list(5, '1'));
+    expect(timers).toEqual([]);
     await answer(list(9, '1', '5'));
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     expect(sync.isMissing('5')).toBe(false);
     expect(sync.isMissing('7')).toBe(true);
   });
 
   it('does not trust a list fetched while a different revision was announced', async () => {
-    const { sync, runTimer, answer, timers } = await current(9);
+    const { sync, answers, answer, timers } = await current(9);
     sync.announced(5);
-    runTimer();
     sync.announced(9);
     // Revision 9 from before the restore.
     await answer(list(9, '1'));
-    await expectRetryAt({ runTimer, answer, timers, sync }, 9);
+    await expectFetchedAgainAt({ answers, answer, timers, sync }, 9);
   });
 
   it('shows a valid empty list at the announced revision, stops trying, and holds nothing back', async () => {
-    const { sync, received, runTimer, answer, timers } = await current();
+    const { sync, received, answer, timers } = await current();
     sync.announced(4);
-    runTimer();
     await answer(list(4));
     expect(received).toHaveBeenLastCalledWith([]);
     expect(timers).toEqual([]);
@@ -495,17 +458,16 @@ describe('createDeviceListSync', () => {
   });
 
   it('does nothing for the same revision announced again', async () => {
-    const { sync, fetch, runTimer, answer, timers } = await current(12);
+    const { sync, fetch, answers, answer, timers } = await current(12);
     sync.announced(11);
-    runTimer();
     await answer(list(12, '1'));
     // The fetched 12 is taken as announced; 11 again may be a restore.
     expect(timers).toEqual([]);
     sync.announced(11);
-    expect(timers).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
     for (let replay = 0; replay < 100; replay += 1) sync.announced(11);
-    expect(timers).toHaveLength(1);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(answers).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it.each([
@@ -517,9 +479,8 @@ describe('createDeviceListSync', () => {
   ] as const)(
     'keeps the editor list and holds nothing back after %s',
     async (_name, result) => {
-      const { sync, received, runTimer, answer } = await current();
+      const { sync, received, answer } = await current();
       sync.announced(4);
-      runTimer();
       await answer(result);
       expect(received).toHaveBeenCalledOnce();
       expect(sync.isMissing('5')).toBe(false);
@@ -607,15 +568,14 @@ describe('createDeviceListSync', () => {
   });
 
   it('still fetches once more for a revision announced during that Refresh fetch', async () => {
-    const { sync, fetch, answer, runTimer, time, timers } = await current(7);
+    const { sync, fetch, answer, time, timers } = await current(7);
     time.now += REFRESH_GAP_MS;
     const refreshed = sync.refreshNow();
     sync.announced(9);
     await answer(list(8, '1', '5'));
     await refreshed;
     expect(sync.isMissing('7')).toBe(false);
-    expect(timers).toHaveLength(1);
-    runTimer();
+    expect(timers).toEqual([]);
     await answer(list(9, '1'));
     expect(timers).toEqual([]);
     expect(sync.isMissing('5')).toBe(true);
@@ -647,7 +607,7 @@ describe('createDeviceListSync', () => {
     const { sync, fetch, runTimer, answer, timers } = await current();
     sync.announced(4);
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      runTimer();
+      if (attempt > 0) runTimer();
       await answer({ ok: false, message: 'HTTP 503' });
     }
     const due = timers.map((timer) => timer.at);
@@ -696,10 +656,8 @@ describe('createDeviceListSync', () => {
     });
 
     it('fails open while a different revision is due or being fetched', async () => {
-      const { sync, runTimer, answer } = await current();
+      const { sync, answer } = await current();
       sync.announced(4);
-      expect(sync.isMissing('5')).toBe(false);
-      runTimer();
       expect(sync.isMissing('5')).toBe(false);
       await answer(list(4, '1'));
       expect(sync.isMissing('5')).toBe(true);
@@ -708,7 +666,6 @@ describe('createDeviceListSync', () => {
     it('fails open after a failed fetch until one succeeds', async () => {
       const { sync, runTimer, answer } = await current();
       sync.announced(4);
-      runTimer();
       await answer({ ok: false, message: 'timeout' });
       expect(sync.isMissing('5')).toBe(false);
       runTimer();
@@ -757,22 +714,21 @@ describe('createDeviceListSync: edge cases', () => {
     runTimer();
     await answer({ ok: true, devices: { endpointId: '1' }, revision: 3 });
     expect(log.warn).toHaveBeenCalledExactlyOnceWith(
-      'Could not fetch the device list for account alice: the web API did not return a device list. Trying again in 45 s; until then state is sent for every device.',
+      'Could not fetch the device list for account alice: the web API did not return a device list. Trying again in 11 s; until then state is sent for every device.',
     );
     expect(timers).toHaveLength(1);
   });
 
   it('does not trust a fetched revision that is no safe non-negative integer', async () => {
-    const { sync, runTimer, answer, timers } = setup();
+    const { sync, answer, timers } = setup();
     sync.announced(1);
-    runTimer();
     await answer(list(1.5, '1'));
     expect(sync.isMissing('5')).toBe(false);
     expect(timers).toHaveLength(1);
   });
 
   it('logs each wait it sets, and why', async () => {
-    const { sync, log, runTimer, answer } = setup();
+    const { sync, log, runTimer, answer, timers } = setup();
     sync.start();
     expect(log.debug).toHaveBeenLastCalledWith(
       'Fetching the device list in 15 s: starting',
@@ -780,44 +736,24 @@ describe('createDeviceListSync: edge cases', () => {
     runTimer();
     await answer(list(3, '1'));
     sync.announced(4);
-    expect(log.debug).toHaveBeenLastCalledWith(
-      'Fetching the device list in 45 s: revision 4 was announced',
-    );
-    runTimer();
+    expect(timers).toEqual([]);
     await answer(list(3, '1'));
     expect(log.debug).toHaveBeenLastCalledWith(
-      'Fetching the device list in 45 s: trying again',
+      'Fetching the device list in 11 s: trying again',
     );
   });
 
-  it('keeps a wait that ends no later than a new one would', () => {
-    const { sync, log, timers, time } = setup();
+  it('keeps the wait at start for a revision announced during it', () => {
+    const { sync, fetch, log, timers, time } = setup();
     sync.start();
     time.now = 10_000;
-    // The start wait ends at 15 s; the announcement would wait until 15 s too.
+    // The retained revision as the bridge connects: bridges still spread out.
     sync.announced(1);
+    expect(fetch).not.toHaveBeenCalled();
     expect(timers).toHaveLength(1);
     expect(timers[0]?.at).toBe(15_000);
     expect(log.debug).toHaveBeenCalledOnce();
   });
-
-  it.each([
-    [MIN_FETCH_GAP_MS, 5000],
-    [MIN_FETCH_GAP_MS + 1000, 5000],
-    [MIN_FETCH_GAP_MS - 1000, 1000 + GAP_JITTER_MS / 2],
-  ])(
-    'waits only for the announcement once %i ms have passed since the last fetch',
-    async (since, wait) => {
-      const { sync, runTimer, answer, timers, time } = setup();
-      sync.start();
-      runTimer();
-      const fetchedAt = time.now;
-      await answer(list(3, '1'));
-      time.now = fetchedAt + since;
-      sync.announced(4);
-      expect(timers.map((timer) => timer.at - time.now)).toEqual([wait]);
-    },
-  );
 
   it('sets no wait and fetches nothing once stopped', async () => {
     const { sync, fetch, log, timers } = setup();
@@ -832,60 +768,52 @@ describe('createDeviceListSync: edge cases', () => {
   });
 
   it('fetches again on a repeated announcement when no wait is set', async () => {
-    const { sync, runTimer, answer, timers } = setup();
+    const { sync, fetch, answer, timers } = setup();
     sync.announced(4);
-    runTimer();
     sync.disconnected();
     await answer(list(3, '1'));
     expect(timers).toEqual([]);
     sync.announced(4);
-    expect(timers).toHaveLength(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('does not show an empty list fetched at another revision than announced', async () => {
-    const { sync, runTimer, answer, received } = setup();
+    const { sync, answer, received } = setup();
     sync.announced(4);
-    runTimer();
     await answer(list(3));
     expect(received).not.toHaveBeenCalled();
   });
 
   it('warns again for a failure after a fetch that worked', async () => {
-    const { sync, log, runTimer, answer, advance } = setup();
+    const { sync, log, runTimer, answer } = setup();
     sync.announced(1);
-    runTimer();
     await answer({ ok: false, message: 'HTTP 503' });
     runTimer();
     await answer({ ok: false, message: 'HTTP 502' });
     expect(log.warn).toHaveBeenCalledOnce();
     expect(log.debug).toHaveBeenLastCalledWith(
-      'Could not fetch the device list for account alice: HTTP 502. Trying again in 45 s; until then state is sent for every device.',
+      'Could not fetch the device list for account alice: HTTP 502. Trying again in 23 s; until then state is sent for every device.',
     );
     runTimer();
     await answer(list(1, '1'));
-    advance(MIN_FETCH_GAP_MS);
     sync.announced(2);
-    runTimer();
     await answer({ ok: false, message: 'HTTP 504' });
     expect(log.warn).toHaveBeenCalledTimes(2);
     expect(log.warn).toHaveBeenLastCalledWith(
-      'Could not fetch the device list for account alice: HTTP 504. Trying again in 45 s; until then state is sent for every device.',
+      'Could not fetch the device list for account alice: HTTP 504. Trying again in 11 s; until then state is sent for every device.',
     );
   });
 
   it('logs a second refusal at debug level', async () => {
-    const { sync, log, runTimer, answer, advance } = setup();
+    const { sync, log, answer } = setup();
     const refused = {
       ok: false,
       message: 'HTTP 401',
       isRefused: true,
     } as const;
     sync.announced(1);
-    runTimer();
     await answer(refused);
-    advance(MIN_FETCH_GAP_MS);
     sync.announced(2);
-    runTimer();
     await answer(refused);
     expect(log.warn).toHaveBeenCalledOnce();
     expect(log.debug).toHaveBeenLastCalledWith(
@@ -894,9 +822,8 @@ describe('createDeviceListSync: edge cases', () => {
   });
 
   it('does not warn while a fetched list only differs from the announced revision', async () => {
-    const { sync, log, runTimer, answer, timers } = setup();
+    const { sync, log, answer, timers } = setup();
     sync.announced(4);
-    runTimer();
     await answer(list(3, '1'));
     expect(timers).toHaveLength(1);
     expect(log.warn).not.toHaveBeenCalled();
@@ -905,7 +832,8 @@ describe('createDeviceListSync: edge cases', () => {
   it('starts the back-off afresh for a new revision, not for the same one again', async () => {
     const failing = async (parts: ReturnType<typeof setup>, times: number) => {
       for (let attempt = 0; attempt < times; attempt += 1) {
-        parts.runTimer();
+        // A fetch for a new revision is running already; a retry waits.
+        if (parts.answers.length === 0) parts.runTimer();
         await parts.answer({ ok: false, message: 'HTTP 503' });
       }
     };
@@ -915,7 +843,7 @@ describe('createDeviceListSync: edge cases', () => {
     fresh.sync.announced(2);
     await failing(fresh, 1);
     expect(fresh.timers.map((timer) => timer.at - fresh.time.now)).toEqual([
-      MIN_FETCH_GAP_MS + GAP_JITTER_MS,
+      RETRY_FIRST_MS,
     ]);
 
     const repeated = setup(() => 1);

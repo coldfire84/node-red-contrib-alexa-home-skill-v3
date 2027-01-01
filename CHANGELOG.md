@@ -13,6 +13,7 @@ Some of these changes need the service's 0.64 update, as noted. With an earlier 
 ### Changed
 
 - The command node's automatic acknowledgement tells the service it was automatic, so Google is told the command was accepted, and the state your flow reports follows. Answers from the response node are unchanged. Needs the service's 0.64 update.
+- A device you save on the service website reaches Node-RED at once: the account's device list is fetched as soon as the service announces the change. Before, the fetch waited up to 10 s, and at least 30 s after the previous one. The random wait of up to 30 s after a start stays, so many bridges starting together do not all ask at once.
 - The account's kept state starts empty when you change its MQTT host, Web API host or username, or delete or disable the account node. Changing only the password keeps it.
 - Each time the device list loads, the state node forgets devices that have left the account and properties a device no longer has an interface for. When a thermostat or temperature sensor changes between Celsius and Fahrenheit, its kept setpoint and temperature are dropped.
 
