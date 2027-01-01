@@ -43,6 +43,25 @@ describe('readBridge', () => {
     expect(readBridge(parsed).state).toStrictEqual({ brightness: 50 });
   });
 
+  it('reads only own capabilities, and only own interface names', () => {
+    const bridge = { state: { brightness: 50 } };
+    const inheritedList = Object.create({ capabilities: LIGHT }) as Record<
+      string,
+      unknown
+    >;
+    inheritedList.bridge = bridge;
+    expect(readBridge(inheritedList)).toMatchObject({
+      capabilities: undefined,
+      state: {},
+    });
+    const inheritedName: unknown = Object.create({
+      interface: 'Alexa.BrightnessController',
+    });
+    expect(readBridge({ capabilities: [inheritedName], bridge })).toMatchObject(
+      { capabilities: [], state: {} },
+    );
+  });
+
   it.each([
     ['an array', [{ state: { brightness: 50 } }]],
     ['a string', 'brightness'],

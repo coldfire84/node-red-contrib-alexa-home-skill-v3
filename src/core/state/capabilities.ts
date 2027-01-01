@@ -70,6 +70,12 @@ export function unsupportedProperties(
   return unsupported;
 }
 
+/** An object's own field, else undefined: nothing comes from a prototype. */
+const ownField = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null && Object.hasOwn(value, key)
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined;
+
 /** At most this many capabilities are read for one device. */
 const MAX_CAPABILITIES = 64;
 
@@ -87,10 +93,10 @@ const ALWAYS_PRESENT = new Set(['Alexa', 'EndpointHealth']);
  * plain name ('PowerController') is read as it is.
  */
 function capabilityName(entry: unknown): string | undefined {
-  let raw = entry;
-  if (typeof entry === 'object' && entry !== null) {
-    raw = (entry as { readonly interface?: unknown }).interface;
-  }
+  const raw =
+    typeof entry === 'object' && entry !== null
+      ? ownField(entry, 'interface')
+      : entry;
   if (typeof raw !== 'string') return undefined;
   const name = raw.startsWith('Alexa.') ? raw.slice('Alexa.'.length) : raw;
   if (!CAPABILITY_NAME.test(name) || ALWAYS_PRESENT.has(name)) {
@@ -101,9 +107,7 @@ function capabilityName(entry: unknown): string | undefined {
 
 /** The capability entries of one device list entry, if it has any. */
 function ownCapabilityEntries(device: unknown): unknown[] | undefined {
-  const capabilities = (
-    device as { readonly capabilities?: unknown } | null | undefined
-  )?.capabilities;
+  const capabilities = ownField(device, 'capabilities');
   return Array.isArray(capabilities) ? capabilities : undefined;
 }
 
