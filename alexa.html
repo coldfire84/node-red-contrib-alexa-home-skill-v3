@@ -133,8 +133,9 @@
     <dt>Account</dt><dd>the account node that connects to the service.</dd>
     <dt>Device</dt><dd>the device this node receives commands for. The list loads when you choose
       the account.</dd>
-    <dt>Auto Acknowledge</dt><dd>when ticked, the node reports success as soon as a command arrives.
-      Untick it to answer from your flow with an <i>Alexa Smart Home v3 Response</i> node,
+    <dt>Auto Acknowledge</dt><dd>when ticked, the node reports success as soon as a command arrives,
+      and says it answered by itself, so Google is told the command was accepted; the state your flow
+      reports follows. Untick it to answer from your flow with an <i>Alexa Smart Home v3 Response</i> node,
       within 1 second.</dd>
     <dt class="optional">Topic</dt><dd>copied to <code>msg.topic</code>.</dd>
   </dl>

@@ -71,6 +71,7 @@ it('acknowledges an Alexa command and reports the new state', async () => {
   expect(response.message).toEqual({
     messageId: 'message-1',
     success: true,
+    auto: true,
     installId: anInstallId,
     handledMs: expect.any(Number) as unknown,
   });

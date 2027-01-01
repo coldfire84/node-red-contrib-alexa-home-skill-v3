@@ -214,6 +214,7 @@ describe('Google execution mapping', () => {
           message: {
             messageId: 'req-1',
             success: true,
+            auto: true,
             installId: anInstallId,
           },
         }),
@@ -349,11 +350,21 @@ describe('repeated commands under one request ID', () => {
     ).toEqual([
       {
         topic: 'response/user/42',
-        message: { messageId: 'req-1', success: true, installId: anInstallId },
+        message: {
+          messageId: 'req-1',
+          success: true,
+          auto: true,
+          installId: anInstallId,
+        },
       },
       {
         topic: 'response/user/42',
-        message: { messageId: 'req-1', success: true, installId: anInstallId },
+        message: {
+          messageId: 'req-1',
+          success: true,
+          auto: true,
+          installId: anInstallId,
+        },
       },
     ]);
   });

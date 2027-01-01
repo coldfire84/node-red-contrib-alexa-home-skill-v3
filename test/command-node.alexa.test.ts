@@ -154,22 +154,24 @@ describe('Alexa directive mapping', () => {
   );
 });
 
+/** The automatic acknowledgement of the TurnOn directive to device 42. */
+const AUTO_ACK_TURN_ON: unknown = expect.objectContaining({
+  topic: 'response/user/42',
+  message: {
+    messageId: 'msg-TurnOn',
+    success: true,
+    auto: true,
+    installId: anInstallId,
+  },
+});
+
 describe('acknowledgement', () => {
   it('auto-acknowledge publishes success to response/<user>/<device>', async () => {
     const client = await loadFlow([account(), commandNode(), out()]);
     const got = nextOutput();
     client.deliver('command/user/42', alexaDirective('TurnOn'));
     await got;
-    expect(client.published).toEqual([
-      expect.objectContaining({
-        topic: 'response/user/42',
-        message: {
-          messageId: 'msg-TurnOn',
-          success: true,
-          installId: anInstallId,
-        },
-      }),
-    ]);
+    expect(client.published).toEqual([AUTO_ACK_TURN_ON]);
   });
 
   it('with auto-acknowledge off, emits acknowledge:false and publishes nothing', async () => {
@@ -220,16 +222,7 @@ describe('acknowledgement', () => {
     client.deliver('command/user/42', alexaDirective('TurnOn'));
     await tick();
     expect(received).toHaveLength(1);
-    expect(client.published).toEqual([
-      expect.objectContaining({
-        topic: 'response/user/42',
-        message: {
-          messageId: 'msg-TurnOn',
-          success: true,
-          installId: anInstallId,
-        },
-      }),
-    ]);
+    expect(client.published).toEqual([AUTO_ACK_TURN_ON]);
   });
 });
 
@@ -301,8 +294,8 @@ describe('a command that changes nothing', () => {
         .filter(({ topic }) => topic.startsWith('response/'))
         .map(({ message }) => message),
     ).toEqual([
-      { messageId: 'm-a', success: true, installId: anInstallId },
-      { messageId: 'm-b', success: true, installId: anInstallId },
+      { messageId: 'm-a', success: true, auto: true, installId: anInstallId },
+      { messageId: 'm-b', success: true, auto: true, installId: anInstallId },
     ]);
   });
 });

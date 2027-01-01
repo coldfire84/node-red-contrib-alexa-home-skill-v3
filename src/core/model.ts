@@ -10,6 +10,12 @@ export interface CommandAck {
   readonly messageId: string;
   readonly endpointId: string;
   readonly success: boolean;
+  /**
+   * Set only when the command node answered by itself (Auto Acknowledge):
+   * the command was received, not yet carried out, so the service can tell
+   * Google it is pending.
+   */
+  readonly auto?: true;
 }
 
 /**

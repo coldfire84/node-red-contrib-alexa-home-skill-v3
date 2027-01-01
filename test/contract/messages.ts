@@ -109,6 +109,8 @@ const responseShape = object(
   {
     messageId: nonEmptyText,
     success: flag,
+    // Only on automatic acknowledgements, from add-in 0.6.0.
+    auto: optional(oneOf([true])),
     installId,
     handledMs: optional(wholeNumber),
   },
