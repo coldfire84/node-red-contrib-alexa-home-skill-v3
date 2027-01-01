@@ -16,6 +16,7 @@
 // Usage: node scripts/upgrade-test.mjs [--tarball=<path>] [--node-red=<version>]
 // Needs the npm registry and port 8883 free on 127.0.0.1.
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:tls';
 import os from 'node:os';
@@ -169,8 +170,29 @@ async function runOldVersion(runtimeDir, userDir, broker, port) {
   );
 }
 
+/** Slack on top of the add-in's own longest delay. */
+const WAIT_MARGIN_MS = 5000;
+
+/**
+ * The longest the installed add-in may take to send a state update after
+ * connecting: it holds state while it confirms the service's availability,
+ * then sends what it held after a random wait. Read from the add-in under
+ * test, so the wait follows its own timing.
+ */
+function stateWaitMs(userDir) {
+  const dist = path.join(userDir, 'node_modules', MODULE_NAME, 'dist');
+  const require = createRequire(import.meta.url);
+  const { CONFIRM_AFTER_CONNACK_MS } = require(
+    path.join(dist, 'core', 'platform-availability.js'),
+  );
+  const { RECOVERY_JITTER_MS } = require(
+    path.join(dist, 'core', 'state', 'snapshot-sender.js'),
+  );
+  return CONFIRM_AFTER_CONNACK_MS + RECOVERY_JITTER_MS + WAIT_MARGIN_MS;
+}
+
 /** Sends an Alexa TurnOn and waits for the answer and the state. */
-async function checkCommandFlows(broker, clientId) {
+async function checkCommandFlows(broker, clientId, stateTimeoutMs) {
   await waitFor('the command subscription', () =>
     broker.subscriptions.has(`${clientId} command/${USERNAME}/#`)
       ? true
@@ -204,10 +226,15 @@ async function checkCommandFlows(broker, clientId) {
   ) {
     fail(`unexpected response: ${answer.payload}`);
   }
-  const state = await waitFor('the state', () =>
-    broker.messages.find(
-      (message) => message.topic === `state/${USERNAME}/${ENDPOINT_ID}`,
-    ),
+  // A state update made while the add-in still confirms the service's
+  // availability is held, then sent after a random wait.
+  const state = await waitFor(
+    'the state',
+    () =>
+      broker.messages.find(
+        (message) => message.topic === `state/${USERNAME}/${ENDPOINT_ID}`,
+      ),
+    stateTimeoutMs,
   );
   if (JSON.parse(state.payload).payload?.state?.power !== 'ON') {
     fail(`unexpected state: ${state.payload}`);
@@ -222,7 +249,7 @@ async function runNewVersion(runtimeDir, userDir, broker, port) {
       const clientId = await waitFor('the upgraded add-in to connect', () =>
         broker.connections.find((id) => id.startsWith(`${USERNAME}-nrash-`)),
       );
-      await checkCommandFlows(broker, clientId);
+      await checkCommandFlows(broker, clientId, stateWaitMs(userDir));
       if (nodeRed.output().includes(PASSWORD))
         fail('the log shows the password');
     },

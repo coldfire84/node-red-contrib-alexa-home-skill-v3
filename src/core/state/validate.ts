@@ -59,6 +59,8 @@ const PROPERTY_RULES: Readonly<Record<string, PropertyRule>> = {
     isWhole: true,
   },
   contact: detection,
+  // Relative humidity in per cent; readings have decimals.
+  humidity: { kind: 'number', min: 0, max: PERCENT },
   input: text,
   lock: { kind: 'choice', values: ['LOCKED', 'UNLOCKED'] },
   mode: text,
@@ -92,6 +94,10 @@ const OTHER_NAMES: Readonly<Record<string, string>> = {
   powerState: 'power',
   lockState: 'lock',
   detectionState: 'contact or motion',
+  // Alexa's and Google's names for a humidity reading.
+  relativeHumidity: 'humidity',
+  humidityAmbientPercent: 'humidity',
+  thermostatHumidityAmbient: 'humidity',
 };
 
 const COLOUR = ['colorHue', 'colorSaturation', 'colorBrightness'] as const;

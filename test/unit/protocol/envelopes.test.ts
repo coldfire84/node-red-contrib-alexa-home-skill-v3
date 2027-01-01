@@ -27,6 +27,19 @@ describe('encodeAck', () => {
     },
   );
 
+  it('marks an automatic acknowledgement with auto: true, and matches the response contract', () => {
+    const json = encodeAck({
+      messageId: 'm-1',
+      endpointId: '42',
+      success: true,
+      auto: true,
+    });
+    expect(json).toBe('{"messageId":"m-1","success":true,"auto":true}');
+    expect(validateResponseMessage(JSON.parse(json))).toMatchObject({
+      ok: true,
+    });
+  });
+
   it('adds the install ID and handledMs, and matches the response contract', () => {
     const json = encodeAck(
       { messageId: 'm-1', endpointId: '42', success: true },

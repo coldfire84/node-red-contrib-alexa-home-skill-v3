@@ -34,6 +34,9 @@ describe('checkState', () => {
     [{ thermostatMode: 'ECO' }],
     [{ thermostatMode: 'EM_HEAT' }],
     [{ volume: 30, volumeDelta: -10 }],
+    [{ humidity: 0 }],
+    [{ humidity: 48.5 }],
+    [{ humidity: 100, temperature: 21 }],
   ])('accepts %j', (state) => {
     expect(checkState(state)).toStrictEqual({ problems: [], unknown: [] });
   });
@@ -83,6 +86,13 @@ describe('checkState', () => {
     [{ rangeValue: Infinity }, 'rangeValue must be a number; got Infinity.'],
     [{ input: '' }, 'input must be a non-empty string; got "".'],
     [{ mode: 3 }, 'mode must be a non-empty string; got 3.'],
+    [{ humidity: -1 }, 'humidity must be a number from 0 to 100; got -1.'],
+    [{ humidity: 101 }, 'humidity must be a number from 0 to 100; got 101.'],
+    [{ humidity: '48' }, 'humidity must be a number from 0 to 100; got "48".'],
+    [
+      { humidity: Number.NaN },
+      'humidity must be a number from 0 to 100; got NaN.',
+    ],
   ])('rejects %j', (state, problem) => {
     expect(checkState(state).problems).toStrictEqual([problem]);
   });
@@ -129,6 +139,9 @@ describe('checkState', () => {
     ['targetSetpoint', 'use thermostatSetPoint.'],
     ['colorTemperatureInKelvin', 'use colorTemperature.'],
     ['powerState', 'use power.'],
+    ['relativeHumidity', 'use humidity.'],
+    ['humidityAmbientPercent', 'use humidity.'],
+    ['thermostatHumidityAmbient', 'use humidity.'],
   ])('suggests the name to use for %s', (name, hint) => {
     expect(unknownPropertyHint(name)).toBe(
       `${name} is not a state property and is not sent; ${hint}`,

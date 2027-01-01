@@ -58,10 +58,15 @@ export interface DeviceLists {
   get(id: string): unknown;
   /**
    * Keeps a deployed account's list current from now on, logging to the
-   * account node's log; undefined (nothing fetched) unless the host,
-   * username and password are all set and not too long.
+   * account node's log, and hands each list it keeps to `received`;
+   * undefined (nothing fetched) unless the host, username and password are
+   * all set and not too long.
    */
-  track(account: AccountSettings, log: Logger): DeviceListSync | undefined;
+  track(
+    account: AccountSettings,
+    log: Logger,
+    received?: (devices: unknown) => void,
+  ): DeviceListSync | undefined;
   /**
    * Stops keeping an account's list current, if `sync` still does it, and
    * drops the list when the account node was removed.
@@ -255,7 +260,7 @@ export function createDeviceLists(
       return fetchOnce(log, fetchDeviceList, account, options);
     },
     get: (id) => lists.get(id)?.devices,
-    track(account, accountLog) {
+    track(account, accountLog, listReceived) {
       const id = String(account.id);
       const settings = digest(account);
       changed(id, settings);
@@ -266,6 +271,7 @@ export function createDeviceLists(
         accountLog,
         received: (devices) => {
           lists.set(id, { settings, devices });
+          listReceived?.(devices);
         },
       });
       if (tracked === undefined) return undefined;

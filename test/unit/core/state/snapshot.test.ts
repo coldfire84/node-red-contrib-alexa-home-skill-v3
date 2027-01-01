@@ -64,6 +64,27 @@ describe('snapshotState', () => {
     ).toEqual({ colorTemperature: 3000 });
   });
 
+  it('includes a humidity reading', () => {
+    expect(
+      snapshotState(known([{ temperature: 19.5, humidity: 48.5 }, 1])),
+    ).toEqual({ temperature: 19.5, humidity: 48.5 });
+  });
+
+  it("leaves out values restored from the service's device list", () => {
+    const states = createDeviceStates();
+    states.applyList([
+      {
+        endpointId: '42',
+        capabilities: ['PowerController', 'BrightnessController'],
+        bridge: { state: { brightness: 50 } },
+      },
+    ]);
+    states.recordState('42', { power: 'ON' }, 1);
+    expect(snapshotState(states.deviceState('42') ?? {})).toEqual({
+      power: 'ON',
+    });
+  });
+
   it('leaves out changes (the *Delta properties)', () => {
     expect(
       snapshotState(known([{ percentage: 10, percentageDelta: 5 }, 1])),

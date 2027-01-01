@@ -873,6 +873,62 @@
     }
   },
   {
+    "label": "ThermostatTemperatureSetpoint (Fahrenheit thermostat: the scale the service sends)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ThermostatTemperatureSetpoint",
+            "params": {
+              "thermostatTemperatureSetpoint": 70,
+              "temperatureScale": "FAHRENHEIT"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetTargetTemperature",
+      "payload": 70,
+      "temperatureScale": "FAHRENHEIT"
+    }
+  },
+  {
+    "label": "ThermostatTemperatureSetpoint (Celsius thermostat, scale sent)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.ThermostatTemperatureSetpoint",
+            "params": {
+              "thermostatTemperatureSetpoint": 21.5,
+              "temperatureScale": "CELSIUS"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "SetTargetTemperature",
+      "payload": 21.5,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
     "label": "ThermostatSetMode",
     "message": {
       "requestId": "req-1",

@@ -21,9 +21,9 @@ const hasOwn = (value: unknown, key: string): boolean =>
 /**
  * Where the node remembers the last payload it accepted (as JSON), to drop
  * a repeat. It belongs to this instance of the node: kept in memory, never
- * in Node-RED's context, which outlives a redeploy while the session's
- * known state does not, so a repeat from before a redeploy is never taken
- * for one now.
+ * in Node-RED's context. The account's known state outlives a redeploy,
+ * but this memory does not, so a repeat from before a redeploy is never
+ * taken for one now: the reading is reported again.
  */
 export interface StateMemory {
   get(key: 'lastPayload'): unknown;
@@ -48,6 +48,11 @@ export interface StateInputDependencies {
   readonly memory: StateMemory;
   /** The device's known property values, for relative commands. */
   readonly known: () => KnownState;
+  /**
+   * Whether a known value is the service's stored one (restored after a
+   * start) rather than one the flow reported.
+   */
+  readonly isRestored?: (property: string) => boolean;
   readonly log: (message: string) => void;
   readonly warn: (message: string) => void;
   /**
@@ -84,6 +89,13 @@ function applyCommand(message: Message, deps: StateInputDependencies): boolean {
   );
   if (reading.kind === 'state') {
     message.payload = { state: reading.state };
+    const from = reading.startedFrom;
+    if (from !== undefined && deps.isRestored?.(from) === true) {
+      // No value: readings stay out of the log.
+      deps.log(
+        `${prefix}${String(message.command)} starting from the service's stored ${from}: the flow has not reported it since Node-RED started.`,
+      );
+    }
   } else if (reading.kind === 'stateless') {
     deps.log(
       `${prefix}'stateless' command received, dropping message (expected for specific commands).`,

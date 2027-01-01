@@ -11,6 +11,8 @@ import { MQTT_STATE_PROPERTIES, type StateProperty } from './constants.js';
 interface ResponseMessage {
   readonly messageId: string;
   readonly success: boolean;
+  /** Only on an automatic acknowledgement. */
+  readonly auto?: true;
   readonly installId?: string;
   /** Milliseconds from receiving the command to sending this answer. */
   readonly handledMs?: number;
@@ -18,10 +20,10 @@ interface ResponseMessage {
 
 /**
  * `response/<username>/<endpointId>`:
- * `{ messageId, success, installId, handledMs }`. The install ID tells the
- * service the answer came from add-in 0.5 or later, and handledMs how long
- * the add-in and the flow took to answer; services before them ignore the
- * fields.
+ * `{ messageId, success, auto, installId, handledMs }`. `auto` tells the
+ * service the command node answered by itself, the install ID that the
+ * answer came from add-in 0.5 or later, and handledMs how long the add-in
+ * and the flow took to answer; services before them ignore the fields.
  */
 export function encodeAck(
   ack: CommandAck,
@@ -32,6 +34,7 @@ export function encodeAck(
   const message: ResponseMessage = {
     messageId: ack.messageId,
     success: ack.success,
+    auto: ack.auto,
     installId,
     handledMs,
   };

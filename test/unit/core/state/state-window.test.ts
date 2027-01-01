@@ -178,6 +178,25 @@ describe('dropPending', () => {
   });
 });
 
+describe('dropOutdated', () => {
+  it('drops the out-of-date properties of the merged changes not yet sent', () => {
+    const { window, sent, advance } = setup();
+    window.reportState(update('m1', { power: 'ON' }, '1'), 'a');
+    window.reportState(update('m2', { power: 'OFF', brightness: 5 }, '1'), 'a');
+    window.reportState(update('m3', { power: 'ON' }, '2'), 'b');
+    window.reportState(update('m4', { power: 'OFF' }, '2'), 'b');
+    window.dropOutdated(
+      (endpointId, name) => endpointId === '2' || name === 'brightness',
+    );
+    advance(STATE_WINDOW_MS);
+    expect(states(sent)).toStrictEqual([
+      { power: 'ON' },
+      { power: 'ON' },
+      { power: 'OFF' },
+    ]);
+  });
+});
+
 describe('mergeState', () => {
   it('lets a later value replace an earlier one', () => {
     expect(

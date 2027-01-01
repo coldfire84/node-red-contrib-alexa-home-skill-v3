@@ -112,6 +112,30 @@ describe('mapGoogleExecution', () => {
     expect(mapGoogleExecution(GOOGLE + name, params)).toBeUndefined();
   });
 
+  it.each([
+    ['no scale (services before 0.64)', {}],
+    ['a scale that is neither name', { temperatureScale: 'KELVIN' }],
+    ['a scale in lower case', { temperatureScale: 'fahrenheit' }],
+  ])('labels a setpoint with %s as CELSIUS', (_label, scale) => {
+    expect(
+      mapGoogleExecution(GOOGLE + 'ThermostatTemperatureSetpoint', {
+        thermostatTemperatureSetpoint: 21,
+        ...scale,
+      }),
+    ).toStrictEqual({
+      command: 'SetTargetTemperature',
+      payload: 21,
+      temperatureScale: 'CELSIUS',
+    });
+  });
+
+  it.each(['TemperatureRelative', 'BrightnessRelative', 'returnChannel'])(
+    '%s is not supported',
+    (name) => {
+      expect(mapGoogleExecution(GOOGLE + name, {})).toBeUndefined();
+    },
+  );
+
   it.each(['S10', 'S3', 'speed_high'])(
     'passes the fan speed %s on as its name, as 0.4.68 did',
     (fanSpeed) => {

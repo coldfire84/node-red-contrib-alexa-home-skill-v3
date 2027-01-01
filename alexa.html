@@ -133,8 +133,9 @@
     <dt>Account</dt><dd>the account node that connects to the service.</dd>
     <dt>Device</dt><dd>the device this node receives commands for. The list loads when you choose
       the account.</dd>
-    <dt>Auto Acknowledge</dt><dd>when ticked, the node reports success as soon as a command arrives.
-      Untick it to answer from your flow with an <i>Alexa Smart Home v3 Response</i> node,
+    <dt>Auto Acknowledge</dt><dd>when ticked, the node reports success as soon as a command arrives,
+      and says it answered by itself, so Google is told the command was accepted; the state your flow
+      reports follows. Untick it to answer from your flow with an <i>Alexa Smart Home v3 Response</i> node,
       within 1 second.</dd>
     <dt class="optional">Topic</dt><dd>copied to <code>msg.topic</code>.</dd>
   </dl>
@@ -145,7 +146,9 @@
     <dt>payload <span class="property-type">various</span></dt>
     <dd>the command's value, for example <code>"ON"</code> or a brightness. Not set for commands without a value.</dd>
     <dt class="optional">temperatureScale <span class="property-type">string</span></dt>
-    <dd>for thermostat setpoints. <code>CELSIUS</code> or <code>FAHRENHEIT</code> from Alexa, always <code>CELSIUS</code> from Google.</dd>
+    <dd>for thermostat setpoints: the scale of <code>payload</code>, <code>CELSIUS</code> or
+      <code>FAHRENHEIT</code>. The service sends setpoints from Alexa and Google in the thermostat's own
+      scale.</dd>
     <dt class="optional">extraInfo <span class="property-type">object</span></dt>
     <dd>for Alexa commands, the device's cookie (extra details saved with the device).</dd>
     <dt class="optional">params <span class="property-type">object</span></dt>
@@ -259,6 +262,7 @@ colorHue             0-360   always together, and not with colorTemperature)
 colorSaturation      0-1
 colorTemperature     whole number 1000-10000 (kelvin)
 contact              "DETECTED" or "NOT_DETECTED"
+humidity             number 0-100 (relative humidity, %)
 input                non-empty string
 lock                 "LOCKED" or "UNLOCKED"
 mode                 non-empty string
@@ -290,6 +294,11 @@ volumeDelta          -100 to 100
      property has one (for example <code>percentageDelta</code>) and otherwise nothing. Send the
      device's state once to set it. Commands with no state, such as <code>Play</code>,
      <code>Stop</code>, <code>ChangeChannel</code> or <code>Activate</code>, are ignored.</p>
+  <p>The last state of each device is kept in Node-RED's memory, so a deploy does not lose it. After
+     Node-RED starts, the node begins from the last state the service holds for each device, once the
+     account's device list has loaded, a few seconds after the start. That state is only a starting
+     point for relative commands: it is never sent back on its own, and your flow's next report
+     replaces it. Nothing is written to disk.</p>
   <p>Google sends <code>SetThermostatMode</code> with <code>"ON"</code> to restore the thermostat's
      previous mode. The node does not know that mode, so it sends nothing and warns once. Send the
      mode the device is in now, for example <code>{ "thermostatMode": "HEAT" }</code>.</p>

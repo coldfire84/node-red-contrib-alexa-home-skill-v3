@@ -8,16 +8,16 @@
  * valid response). One rule follows from them:
  *
  * - Whenever a revision is announced and the list held is not at it, or
- *   the last fetch failed, the list is fetched: one fetch at a time, after a random wait, and never sooner
- *   than MIN_FETCH_GAP_MS, plus a random wait of up to GAP_JITTER_MS, after
- *   the previous fetch started. A failed fetch,
+ *   the last fetch failed, the list is fetched at once, one fetch at a
+ *   time: a revision announced during a fetch is fetched as soon as that
+ *   one ends. Only the first fetch after a start waits (see below). A
+ *   failed fetch,
  *   or one that still differs, is tried again after a back-off with jitter
  *   that doubles up to RETRY_MAX_MS and then stays there, except one the
  *   service refused (HTTP 401 or 403): that is fetched again only for a
- *   new announced revision, a Refresh press or a redeploy. Announcements
- *   during a wait or a fetch only update the announced revision; the rule
- *   is applied again once the fetch ends. A new announced revision starts
- *   the back-off afresh. One that differs from the previous announcement
+ *   new announced revision, a Refresh press or a redeploy. A new announced
+ *   revision starts the back-off afresh, and fetches at once, whatever
+ *   back-off was waiting. One that differs from the previous announcement
  *   also stops trusting the list held, even when it equals the held
  *   revision (the service may have been restored and moved on again), as
  *   does a list from a fetch it arrived during; the same revision again
@@ -37,9 +37,11 @@
  *   forgets the announced revision until it is announced again.
  *
  * At start the list is fetched once, after a random wait of up to
- * START_JITTER_MS, so installs that start together do not all ask at once.
- * The editor can ask for it sooner when it has none (fetchNow), unless a
- * retry is due or a fetch started less than MIN_FETCH_GAP_MS ago. The
+ * START_JITTER_MS, so installs that start together do not all ask at once;
+ * a revision announced during that wait (the retained one, as the bridge
+ * connects) is fetched when it ends. The editor can ask for it sooner when
+ * it has none (fetchNow), unless a retry is due or a fetch started less
+ * than REFRESH_GAP_MS ago. The
  * editor's Refresh button fetches it at once (refreshNow), whatever wait
  * is pending, at most once per REFRESH_GAP_MS; its list is held like any
  * other, so a list that drifted is put right. Nothing else fetches: there
@@ -50,13 +52,10 @@ import type { Clock, DeviceDirectory, Logger } from './ports.js';
 
 /** The longest random wait before the first fetch. */
 export const START_JITTER_MS = 30_000;
-/** The longest random wait before a fetch for an announced revision. */
-export const ANNOUNCE_JITTER_MS = 10_000;
-/** The shortest time from the start of one fetch to the next. */
-export const MIN_FETCH_GAP_MS = 30_000;
-/** The longest random wait added to MIN_FETCH_GAP_MS when it holds a fetch back. */
-export const GAP_JITTER_MS = 30_000;
-/** The shortest time between two fetches for the editor's Refresh button. */
+/**
+ * The shortest time between two fetches for the editor's Refresh button,
+ * and from a fetch to one the editor asks for (fetchNow).
+ */
 export const REFRESH_GAP_MS = 5000;
 /** The wait after the first failed or differing fetch; it doubles after each. */
 export const RETRY_FIRST_MS = 15_000;
@@ -149,7 +148,7 @@ export interface DeviceListSync extends DeviceDirectory {
   start(): void;
   /**
    * Fetches now (the editor needs the list), unless a retry is due or a
-   * fetch started less than MIN_FETCH_GAP_MS ago; joins a fetch running.
+   * fetch started less than REFRESH_GAP_MS ago; joins a fetch running.
    * Resolves once it ends.
    */
   fetchNow(): Promise<void>;
@@ -225,6 +224,8 @@ interface ListState {
   previous: number | undefined;
   /** A different revision was announced during the fetch running. */
   isStale: boolean;
+  /** A new revision was announced during the fetch running: fetch again. */
+  isAnnouncedDuring: boolean;
   /** Fetches in a row that failed or still differed (for the back-off). */
   retries: number;
   /** The last fetch failed (the first failure is a warning). */
@@ -246,11 +247,11 @@ interface ListState {
 const differs = ({ held, announced, hasFailed }: ListState): boolean =>
   hasFailed || (announced !== undefined && held !== announced);
 
-/** Fetches one at a time, after a wait, at least MIN_FETCH_GAP_MS apart. */
+/** Fetches one at a time, at once or after a wait. */
 interface FetchLoop {
   /**
-   * Fetches after delayMs, or later to keep the gap; keeps an earlier
-   * wait, and does nothing while a fetch runs. Returns the wait.
+   * Fetches after waitMs; keeps an earlier wait, and does nothing while a
+   * fetch runs. Returns the wait.
    */
   schedule(delayMs: number, why: string): number | undefined;
   /** Fetches now, or joins the fetch running. */
@@ -274,27 +275,11 @@ const fetchSafely = (
     message: error instanceof Error ? error.message : String(error),
   }));
 
-/**
- * The wait for a fetch: delayMs, or, while MIN_FETCH_GAP_MS since the last
- * fetch started is not over, its rest plus a random wait of up to
- * GAP_JITTER_MS, so accounts that fail together do not retry together.
- */
-function keepGap(
-  delayMs: number,
-  sinceLastFetchMs: number,
-  random: () => number,
-): number {
-  const gapLeftMs = MIN_FETCH_GAP_MS - sinceLastFetchMs;
-  return gapLeftMs > 0
-    ? Math.max(delayMs, gapLeftMs + jitter(GAP_JITTER_MS, random))
-    : delayMs;
-}
-
 function createFetchLoop(
   dependencies: DeviceListSyncDependencies,
   handle: (result: ListFetchResult) => void,
 ): FetchLoop {
-  const { clock, log, random } = dependencies;
+  const { clock, log } = dependencies;
   let lastFetchAt = Number.NEGATIVE_INFINITY;
   let wait: { readonly at: number; readonly cancel: () => void } | undefined;
   let running: Promise<void> | undefined;
@@ -302,10 +287,9 @@ function createFetchLoop(
   let isStopped = false;
 
   const loop: FetchLoop = {
-    schedule(delayMs, why) {
+    schedule(waitMs, why) {
       if (isStopped || running !== undefined) return undefined;
       const now = clock.now();
-      const waitMs = keepGap(delayMs, now - lastFetchAt, random);
       if (wait !== undefined && wait.at <= now + waitMs) return wait.at - now;
       loop.cancelWait();
       log.debug(`Fetching the device list in ${seconds(waitMs)} s: ${why}`);
@@ -394,9 +378,16 @@ function settle(
   loop: FetchLoop,
   { random, log, account }: DeviceListSyncDependencies,
 ): void {
+  const { isAnnouncedDuring } = state;
+  state.isAnnouncedDuring = false;
   if (failure === undefined) state.isFailing = false;
   if (!differs(state)) {
     state.retries = 0;
+    return;
+  }
+  // Announced during a fetch that worked: the newer list is fetched now.
+  if (isAnnouncedDuring && failure === undefined) {
+    void loop.run();
     return;
   }
   if (state.isRefused) {
@@ -433,12 +424,15 @@ function noteChange(state: ListState, revision: number, loop: FetchLoop): void {
 const isHeldOff = (state: ListState, loop: FetchLoop): boolean =>
   loop.isWaiting() || state.isRefused;
 
+/** The random wait at start is set: the first fetch has not started yet. */
+const isStarting = (loop: FetchLoop): boolean =>
+  loop.isWaiting() && loop.sinceLastFetch() === Number.POSITIVE_INFINITY;
+
 /** Records an announced (or cleared) revision and applies the rule. */
 function noteAnnounced(
   state: ListState,
   revision: number | undefined,
   loop: FetchLoop,
-  random: () => number,
 ): void {
   if (revision !== undefined && !isRevision(revision)) return;
   if (revision === state.announced) return;
@@ -451,36 +445,47 @@ function noteAnnounced(
   // A clear means the account was deleted: fail open, with nothing fetched.
   if (revision === undefined) return;
   noteChange(state, revision, loop);
-  if (loop.isRunning()) return;
+  fetchFor(state, isRepeat, loop);
+}
+
+/** Fetches for an announced revision when the rule says so. */
+function fetchFor(state: ListState, isRepeat: boolean, loop: FetchLoop): void {
+  if (loop.isRunning()) {
+    if (!isRepeat) state.isAnnouncedDuring = true;
+    return;
+  }
   if (!differs(state)) {
     loop.cancelWait();
     return;
   }
-  // A wait already set (a back-off, or the start) is kept as it is.
-  // After refused credentials, only a new revision fetches.
-  if (isRepeat && isHeldOff(state, loop)) return;
-  loop.schedule(
-    jitter(ANNOUNCE_JITTER_MS, random),
-    `revision ${String(revision)} was announced`,
-  );
+  // The same revision again keeps a wait already set (a back-off, or the
+  // start); after refused credentials, only a new revision fetches. The
+  // wait at start is kept for any revision, so bridges that start
+  // together still spread out.
+  if ((isRepeat && isHeldOff(state, loop)) || isStarting(loop)) return;
+  void loop.run();
 }
+
+/** What a sync knows before its first fetch and announcement. */
+const initialState = (): ListState => ({
+  announced: undefined,
+  held: undefined,
+  listed: undefined,
+  previous: undefined,
+  isStale: false,
+  isAnnouncedDuring: false,
+  retries: 0,
+  isFailing: false,
+  hasFailed: false,
+  isRefused: false,
+});
 
 export function createDeviceListSync(
   dependencies: DeviceListSyncDependencies,
 ): DeviceListSync {
   const { random, clock } = dependencies;
   let lastRefreshAt = Number.NEGATIVE_INFINITY;
-  const state: ListState = {
-    announced: undefined,
-    held: undefined,
-    listed: undefined,
-    previous: undefined,
-    isStale: false,
-    retries: 0,
-    isFailing: false,
-    hasFailed: false,
-    isRefused: false,
-  };
+  const state = initialState();
   const loop = createFetchLoop(dependencies, (result) => {
     settle(
       state,
@@ -496,7 +501,7 @@ export function createDeviceListSync(
     fetchNow() {
       if (loop.isRunning()) return loop.run();
       const isRetryDue = state.retries > 0 && loop.isWaiting();
-      const isTooSoon = loop.sinceLastFetch() < MIN_FETCH_GAP_MS;
+      const isTooSoon = loop.sinceLastFetch() < REFRESH_GAP_MS;
       return isRetryDue || isTooSoon ? Promise.resolve() : loop.run();
     },
     refreshNow() {
@@ -512,7 +517,7 @@ export function createDeviceListSync(
       loop.stop();
     },
     announced(revision) {
-      noteAnnounced(state, revision, loop, random);
+      noteAnnounced(state, revision, loop);
     },
     disconnected() {
       state.announced = undefined;

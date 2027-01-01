@@ -220,14 +220,33 @@ describe('device state', () => {
     const { state } = await setup();
     const receivedAt = Date.now();
     state.receive({ command: 'SetBrightness', payload: 50, acknowledge: true });
+    // Sent at once, so no longer unsent.
     expect(knownState()).toStrictEqual({
-      brightness: { value: 50, sampledAt: receivedAt, recorded: 1 },
+      brightness: {
+        value: 50,
+        sampledAt: receivedAt,
+        recorded: 1,
+        isUnsent: false,
+        source: 'flow',
+      },
     });
     await settle();
     state.receive({ payload: { state: { power: 'ON' } } });
     expect(knownState()).toStrictEqual({
-      brightness: { value: 50, sampledAt: receivedAt, recorded: 1 },
-      power: { value: 'ON', sampledAt: receivedAt + SETTLE_MS, recorded: 2 },
+      brightness: {
+        value: 50,
+        sampledAt: receivedAt,
+        recorded: 1,
+        isUnsent: false,
+        source: 'flow',
+      },
+      power: {
+        value: 'ON',
+        sampledAt: receivedAt + SETTLE_MS,
+        recorded: 2,
+        isUnsent: false,
+        source: 'flow',
+      },
     });
   });
 
@@ -424,6 +443,28 @@ describe('properties the device does not support', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       'Kitchen Light state node: brightness is sent, but Alexa and Google are not told about it: the device has PowerController, and brightness needs BrightnessController. Add the capability to the device, or stop sending brightness.',
     );
+  });
+
+  it('sends temperature and humidity together, with no warning', async () => {
+    setDevicesResponse(200, [
+      discoveryEndpoint(
+        DEVICE,
+        'Lounge Sensor',
+        ['TemperatureSensor', 'HumiditySensor'],
+        ['TEMPERATURE_SENSOR'],
+      ),
+    ]);
+    const { client, state, warn } = await loadWithDeviceList([stateNode()]);
+    state.receive({
+      payload: { state: { temperature: 19.5, humidity: 48.5 } },
+    });
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({
+        payload: { state: { temperature: 19.5, humidity: 48.5 } },
+      }),
+    ]);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('warns once about a property that is not a state property', async () => {
@@ -865,6 +906,164 @@ describe('device from message', () => {
     expect(reports(client).map(({ topic }) => topic)).toEqual([
       'state/user/42',
     ]);
+  });
+});
+
+/** The brightness of each state message sent, in order. */
+const brightness = (client: FakeMqttClient): unknown[] =>
+  statePublishes(client).map(
+    ({ message }) =>
+      (message as { payload: { state: { brightness?: unknown } } }).payload
+        .state.brightness,
+  );
+
+describe('known state across deploys', () => {
+  const flow = (name = 'before') => [
+    account({ name }),
+    commandNode({ wires: [['state']] }),
+    stateNode(),
+    out(),
+  ];
+
+  /** An Alexa AdjustBrightness under its own message ID. */
+  const adjust = (messageId: string, delta: number) => {
+    const message = alexaDirective('AdjustBrightness', {
+      brightnessDelta: delta,
+    }) as { directive: { header: Record<string, unknown> } };
+    message.directive.header.messageId = messageId;
+    return message;
+  };
+
+  /** Reports brightness 50, then deploys; returns the new connected client. */
+  async function reportThenDeploy(
+    deploy: () => Promise<void>,
+  ): Promise<{ first: FakeMqttClient; second: FakeMqttClient }> {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const first = await loadFlow(flow());
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    helper.getNode('state').receive({ payload: { state: { brightness: 50 } } });
+    await settle();
+    expect(brightness(first)).toEqual([50]);
+    vi.useRealTimers();
+    await deploy();
+    const second = lastClient();
+    expect(second).not.toBe(first);
+    second.simulateConnect();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+    return { first, second };
+  }
+
+  it.each([
+    ['a full deploy', () => helper.setFlows(flow(), 'full', credentials)],
+    [
+      'a deploy of a changed account node',
+      () => helper.setFlows(flow('after'), 'nodes', credentials),
+    ],
+  ])(
+    'after %s, a relative command starts from the value reported before',
+    async (_label, deploy) => {
+      const { second } = await reportThenDeploy(deploy);
+      // The value was sent before the deploy: it is not sent again.
+      expect(brightness(second)).toEqual([]);
+      second.deliver('command/user/42', adjust('m-1', 10));
+      await settle();
+      expect(brightness(second)).toEqual([60]);
+    },
+  );
+
+  it('works out two relative commands in a row from each other', async () => {
+    const { second } = await reportThenDeploy(() =>
+      helper.setFlows(flow(), 'full', credentials),
+    );
+    second.deliver('command/user/42', adjust('m-1', 10));
+    second.deliver('command/user/42', adjust('m-2', 10));
+    await settle();
+    // The second is merged into the window the first opened.
+    expect(brightness(second)).toEqual([60, 70]);
+  });
+
+  it('starts empty when the account changes to another username', async () => {
+    const { second } = await reportThenDeploy(() =>
+      helper.setFlows(flow(), 'full', {
+        conf: { username: 'other', password: 'pw' },
+      }),
+    );
+    second.deliver('command/other/42', adjust('m-1', 10));
+    await settle();
+    expect(brightness(second)).toEqual([]);
+  });
+
+  it('starts empty when the account node was removed and added again', async () => {
+    const { second } = await reportThenDeploy(async () => {
+      await helper.setFlows([out()], 'full', credentials);
+      await helper.setFlows(flow(), 'full', credentials);
+    });
+    second.deliver('command/user/42', adjust('m-1', 10));
+    await settle();
+    expect(brightness(second)).toEqual([]);
+  });
+
+  it('starts empty after a restart of Node-RED', async () => {
+    const { second } = await reportThenDeploy(async () => {
+      await helper.unload();
+      await helper.load(alexaNode, flow(), credentials);
+    });
+    second.deliver('command/user/42', adjust('m-1', 10));
+    await settle();
+    // Received and acknowledged, but the brightness is not known.
+    expect(second.published.map(({ topic }) => topic)).toEqual([
+      'response/user/42',
+    ]);
+  });
+});
+
+describe('known state after a restart', () => {
+  const LAMP = discoveryEndpoint(DEVICE, 'Kitchen Light', [
+    'PowerController',
+    'BrightnessController',
+  ]);
+  const flow = [commandNode({ wires: [['state']] }), stateNode(), out()];
+
+  const adjust = (client: FakeMqttClient): void => {
+    client.deliver(
+      'command/user/42',
+      alexaDirective('AdjustBrightness', { brightnessDelta: 10 }),
+    );
+  };
+
+  it("starts a relative command from the service's stored value once the device list has loaded", async () => {
+    setDevicesResponse(200, [
+      { ...LAMP, bridge: { state: { brightness: 50 } } },
+    ]);
+    const { client, state } = await loadWithDeviceList(flow);
+    const debug = vi.spyOn(state, 'debug');
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+    // The stored value is not sent on its own.
+    expect(brightness(client)).toEqual([]);
+    adjust(client);
+    await settle();
+    expect(brightness(client)).toEqual([60]);
+    const logged = debug.mock.calls.map(([text]) => String(text));
+    expect(logged).toContain(
+      "Kitchen Light state node: AdjustBrightness starting from the service's stored brightness: the flow has not reported it since Node-RED started.",
+    );
+  });
+
+  it('reports nothing when the service sends no stored state (before web 0.64)', async () => {
+    setDevicesResponse(200, [LAMP]);
+    const { client } = await loadWithDeviceList(flow);
+    adjust(client);
+    await settle();
+    expect(brightness(client)).toEqual([]);
+  });
+
+  it('reports nothing while the device list has not loaded', async () => {
+    setDevicesResponse(500, 'unavailable');
+    const { client } = await loadWithDeviceList(flow);
+    adjust(client);
+    await settle();
+    expect(brightness(client)).toEqual([]);
   });
 });
 

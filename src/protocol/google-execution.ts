@@ -118,14 +118,26 @@ function thermostatSetMode(params: unknown): CommandFields | undefined {
  */
 const volumeRelative = numberParam('relativeSteps', 'AdjustVolume');
 
+/** The scales a setpoint can be labelled with. */
+const TEMPERATURE_SCALES: readonly unknown[] = ['CELSIUS', 'FAHRENHEIT'];
+
+/**
+ * Google sends setpoints in degrees Celsius. From 0.64 the service converts
+ * them to the thermostat's own scale and names it in temperatureScale;
+ * without a known name (an older service) the value is Celsius.
+ */
+function setpointScale(params: unknown): string {
+  const scale = read(params, 'temperatureScale');
+  return TEMPERATURE_SCALES.includes(scale) ? String(scale) : 'CELSIUS';
+}
+
 function setpoint(params: unknown): CommandFields | undefined {
   const value = read(params, 'thermostatTemperatureSetpoint');
-  // Google always sends setpoints in degrees Celsius.
   return isNumber(value)
     ? {
         command: 'SetTargetTemperature',
         payload: value,
-        temperatureScale: 'CELSIUS',
+        temperatureScale: setpointScale(params),
       }
     : undefined;
 }

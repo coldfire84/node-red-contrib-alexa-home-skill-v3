@@ -14,6 +14,10 @@ import type {
   TransportEvents,
 } from '../../../src/core/ports.js';
 import {
+  createDeviceStates,
+  type DeviceStates,
+} from '../../../src/core/state/device-state.js';
+import {
   RECOVERY_JITTER_MS,
   SNAPSHOT_GAP_MS,
 } from '../../../src/core/state/snapshot-sender.js';
@@ -70,9 +74,12 @@ function setup(
   {
     devices,
     platformRecord = ONLINE,
+    states,
   }: {
     /** The account's device list, when the test needs one. */
     readonly devices?: DeviceDirectory;
+    /** A known state that outlives the session, as across a deploy. */
+    readonly states?: DeviceStates;
     /**
      * The service's retained availability record, delivered once the
      * broker grants the subscription for it; null: there is none.
@@ -114,6 +121,7 @@ function setup(
     },
     random: () => random.value,
     ...(devices === undefined ? {} : { devices }),
+    ...(states === undefined ? {} : { states }),
     connectTransport: (plan, events) => {
       const transport: FakeTransport = {
         connected: false,
@@ -1060,7 +1068,13 @@ describe('device state', () => {
     const { session, transports } = setup();
     session.recordState('42', { power: 'ON', volumeDelta: 5 }, 1_000);
     expect(session.deviceState('42')).toStrictEqual({
-      power: { value: 'ON', sampledAt: 1_000, recorded: 1 },
+      power: {
+        value: 'ON',
+        sampledAt: 1_000,
+        recorded: 1,
+        isUnsent: true,
+        source: 'flow',
+      },
     });
     expect(session.deviceState('43')).toBeUndefined();
     expect(transports).toHaveLength(0);
@@ -1785,6 +1799,201 @@ describe('command IDs', () => {
     send(noId);
     send(noId);
     expect(node.commands).toHaveLength(2);
+  });
+});
+
+describe('known state carried over a deploy', () => {
+  const states = (transport: FakeTransport): string[] =>
+    transport.order.filter((line) => line.startsWith('state/'));
+
+  /** A store the session before the deploy left: brightness sent, power not. */
+  function carriedStore(): DeviceStates {
+    const store = createDeviceStates();
+    store.recordState('42', { brightness: 50 }, 1);
+    store.markSent('42', { brightness: 50 });
+    store.recordState('42', { power: 'ON' }, 2);
+    return store;
+  }
+
+  it('sends on the first connect only what the earlier session left unsent', () => {
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: carriedStore(),
+    });
+    session.register(member('a', '42'));
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { power: 'ON' }),
+    ]);
+  });
+
+  it('sends again on a later connect what this session recorded or sent, never what the earlier session sent', () => {
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: carriedStore(),
+    });
+    session.register(member('a', '42'));
+    const first = connect();
+    for (const run of timers.splice(0)) run();
+    session.recordState('42', { volume: 5 }, 3);
+    first.connected = false;
+    first.events.onOffline();
+    const before = states(first).length;
+    const second = connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(second).slice(before)).toStrictEqual([
+      stateLine('42', 2, { power: 'ON', volume: 5 }),
+    ]);
+  });
+
+  it('keeps a newer value unsent when an older one is flushed, so the next session sends it', () => {
+    const store = createDeviceStates();
+    const before = setup(account, 'granted', 'now', { states: store });
+    before.session.register(member('a', '42'));
+    before.connect();
+    for (const run of before.timers.splice(0)) run();
+    const report = (id: number, brightness: number, sampledAt: number) => {
+      before.session.recordState('42', { brightness }, sampledAt);
+      before.session.reportState(
+        {
+          messageId: `id-${String(id)}`,
+          endpointId: '42',
+          state: { brightness },
+        },
+        'Lamp',
+      );
+    };
+    report(101, 50, 5);
+    report(102, 60, 10);
+    // Sampled before 60 (the clock went back): merged last, so flushed.
+    report(103, 40, 7);
+    for (const run of before.timers.splice(0)) run();
+    expect(store.deviceState('42')?.brightness).toMatchObject({
+      value: 60,
+      isUnsent: true,
+    });
+    const after = setup(account, 'granted', 'now', { states: store });
+    after.session.register(member('a', '42'));
+    const transport = after.connect();
+    for (const run of after.timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { brightness: 60 }),
+    ]);
+  });
+
+  it('drops from the open state window what a new device list makes out of date', () => {
+    const thermostat = (temperatureScale: string) => ({
+      endpointId: '42',
+      capabilities: ['ThermostatController'],
+      bridge: { temperatureScale },
+    });
+    const lamp = (capabilities: readonly string[]) => ({
+      endpointId: '43',
+      capabilities,
+    });
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: createDeviceStates(),
+    });
+    session.register(member('a', '42'));
+    session.applyDeviceList([
+      thermostat('CELSIUS'),
+      lamp(['PowerController', 'BrightnessController']),
+      { endpointId: '44', capabilities: ['PowerController'] },
+    ]);
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    let id = 100;
+    const report = (endpointId: string, state: Record<string, unknown>) => {
+      id += 1;
+      session.recordState(endpointId, state, id);
+      session.reportState(
+        { messageId: `id-${String(id)}`, endpointId, state },
+        'Device',
+      );
+    };
+    report('42', { thermostatMode: 'HEAT' });
+    report('43', { power: 'ON' });
+    report('44', { power: 'ON' });
+    report('42', { thermostatMode: 'AUTO', thermostatSetPoint: 21 });
+    report('43', { power: 'OFF', brightness: 40 });
+    report('44', { power: 'OFF' });
+    session.applyDeviceList([
+      thermostat('FAHRENHEIT'),
+      lamp(['PowerController']),
+    ]);
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 101, { thermostatMode: 'HEAT' }),
+      stateLine('43', 102, { power: 'ON' }),
+      stateLine('44', 103, { power: 'ON' }),
+      stateLine('42', 104, { thermostatMode: 'AUTO' }),
+      stateLine('43', 105, { power: 'OFF' }),
+    ]);
+  });
+
+  it('sends on the first connect what this session recorded, sent or not', () => {
+    const store = carriedStore();
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: store,
+    });
+    session.register(member('a', '42'));
+    session.recordState('42', { brightness: 70 }, 3);
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([
+      stateLine('42', 1, { brightness: 70, power: 'ON' }),
+    ]);
+  });
+
+  it('marks what it sends, live or in the snapshot, as sent', () => {
+    const store = createDeviceStates();
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: store,
+    });
+    session.register(member('a', '42'));
+    session.recordState('42', { power: 'ON' }, 1);
+    connect();
+    for (const run of timers.splice(0)) run();
+    expect(store.deviceState('42')?.power?.isUnsent).toBe(false);
+    session.recordState('42', { brightness: 20 }, 2);
+    session.reportState(
+      { messageId: 'm1', endpointId: '42', state: { brightness: 20 } },
+      'Lamp',
+    );
+    expect(store.deviceState('42')?.brightness?.isUnsent).toBe(false);
+  });
+
+  it("never sends a value restored from the service's device list", () => {
+    const store = createDeviceStates();
+    store.applyList([
+      {
+        endpointId: '42',
+        capabilities: ['BrightnessController'],
+        bridge: { state: { brightness: 50 } },
+      },
+    ]);
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: store,
+    });
+    session.register(member('a', '42'));
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    transport.connected = false;
+    transport.events.onOffline();
+    connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([]);
+  });
+
+  it('keeps a value unsent while it is not connected', () => {
+    const store = createDeviceStates();
+    const { session } = setup(account, 'granted', 'now', { states: store });
+    session.register(member('a', '42'));
+    session.recordState('42', { power: 'ON' }, 1);
+    session.reportState(
+      { messageId: 'm1', endpointId: '42', state: { power: 'ON' } },
+      'Lamp',
+    );
+    expect(store.deviceState('42')?.power?.isUnsent).toBe(true);
   });
 });
 

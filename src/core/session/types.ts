@@ -37,7 +37,9 @@ export interface SessionMember {
 }
 
 export interface AccountSession
-  extends DeviceStates, Pick<StateWindow, 'reportState'> {
+  extends
+    Pick<DeviceStates, 'recordState' | 'deviceState' | 'forgetState'>,
+    Pick<StateWindow, 'reportState'> {
   /** Adds a node; the first one opens the connection. */
   register(member: SessionMember): void;
   /** Removes a node; when none is left the connection is ended. */
@@ -52,6 +54,13 @@ export interface AccountSession
    * to serve (reportState merges); held otherwise, and recovered later.
    */
   publishState(update: StateUpdate, deviceName: unknown): void;
+  /**
+   * Brings the known state in line with the account's device list, and
+   * drops what the list made out of date from the state not yet sent: a
+   * device it no longer lists, properties its capabilities no longer
+   * cover, and values in a temperature scale it no longer uses.
+   */
+  applyDeviceList(devices: unknown): void;
   /**
    * Ends the connection in any state (the account node is closing);
    * `closed` is called once the client has disconnected, or at once when
@@ -84,4 +93,12 @@ export interface SessionDependencies {
    * state is sent for every device.
    */
   readonly devices?: DeviceDirectory;
+  /**
+   * The account's known device state, when it outlives the session (kept
+   * across deploys, through a lease). Without it the session keeps its own.
+   * Values it already holds were reported by an earlier session: of those,
+   * only the ones still unsent, once this session sends them, are sent
+   * again after a reconnect.
+   */
+  readonly states?: DeviceStates;
 }

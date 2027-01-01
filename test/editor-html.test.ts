@@ -198,6 +198,18 @@ describe('help text', () => {
     );
   });
 
+  it('says the known state is kept across deploys and picked up again after a start', () => {
+    const help = block('help', 'alexa-smart-home-v3-state');
+    expect(help).toContain('so a deploy does not lose it');
+    expect(help).toContain('the last state the service holds for each device');
+  });
+
+  it('lists humidity among the state properties', () => {
+    expect(block('help', 'alexa-smart-home-v3-state')).toMatch(
+      /^humidity +number 0-100 \(relative humidity, %\)$/m,
+    );
+  });
+
   it('says flow-built state updates need only msg.payload.state', () => {
     const help = block('help', 'alexa-smart-home-v3-state');
     expect(help).toContain('Set <code>msg.payload.state</code>');

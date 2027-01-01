@@ -43,6 +43,7 @@ function setUp(red: NodeAPI, node: Node, definition: NodeDefinition): void {
         messageId: messageId as string,
         endpointId: device as string,
         success: true,
+        auto: true,
       });
     }
   }

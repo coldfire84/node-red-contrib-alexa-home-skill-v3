@@ -155,6 +155,7 @@ const FLOW_STATES: [string, Record<string, unknown>][] = [
   ['several properties', { power: 'ON', brightness: 80, playback: 'Play' }],
   ['mute off', { mute: 'OFF' }],
   ['thermostat', { thermostatSetPoint: 21, thermostatMode: 'HEAT' }],
+  ['temperature and humidity sensor', { temperature: 19.5, humidity: 48.5 }],
 ];
 
 describe('state/ messages', () => {

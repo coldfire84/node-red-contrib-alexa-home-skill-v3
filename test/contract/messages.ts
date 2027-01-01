@@ -46,6 +46,7 @@ const stateProperties = object(
     // The service's range check lets values below 0 through.
     colorTemperature: optional(numberUpTo(10_000)),
     contact: optional(detection),
+    humidity: optional(numberIn(0, 100)),
     input: optional(text),
     lock: optional(oneOf(['LOCKED', 'UNLOCKED'])),
     mode: optional(text),
@@ -108,6 +109,8 @@ const responseShape = object(
   {
     messageId: nonEmptyText,
     success: flag,
+    // Only on automatic acknowledgements, from add-in 0.6.0.
+    auto: optional(oneOf([true])),
     installId,
     handledMs: optional(wholeNumber),
   },
@@ -216,6 +219,8 @@ export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}ThermostatSetMode`]: fields({ thermostatMode: optional(text) }),
   [`${GOOGLE}ThermostatTemperatureSetpoint`]: fields({
     thermostatTemperatureSetpoint: optional(anyNumber),
+    // The thermostat's own scale, which the service converts to (0.64 on).
+    temperatureScale: optional(oneOf(['CELSIUS', 'FAHRENHEIT'])),
   }),
   [`${GOOGLE}volumeRelative`]: fields({ relativeSteps: anyNumber }),
 };

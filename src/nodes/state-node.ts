@@ -2,7 +2,7 @@
  * The state node (alexa-smart-home-v3-state): reports a device's state to
  * the service. The core does the work (src/core/state); this shell wires
  * it to the node and the account's session, which keeps the last state of
- * each device in memory. The device is the one configured, or, with
+ * each device in memory, across deploys. The device is the one configured, or, with
  * "Device from message", the one each message names (web issue #142).
  */
 import { randomUUID } from 'node:crypto';
@@ -47,11 +47,21 @@ function knownValues(
   );
 }
 
+/** Whether the device's known value of a property came from the service. */
+const isRestoredValue = (
+  account: AccountNode | undefined,
+  device: unknown,
+  property: string,
+): boolean =>
+  account?.session.deviceState(String(device))?.[property]?.source ===
+  'restored';
+
 /** What the node keeps for one device it reports. */
 interface DeviceInput {
   readonly name: unknown;
   readonly device: unknown;
-  // This instance's own: a redeploy starts afresh, as the session does.
+  // This instance's own: a redeploy starts afresh, though the account's
+  // known state is kept.
   readonly memory: StateMemory;
   readonly warnOnce: (property: string, message: string) => void;
 }
@@ -85,6 +95,7 @@ function reporter(
     handleStateInput(message, {
       ...input,
       known: () => knownValues(account, device),
+      isRestored: (property) => isRestoredValue(account, device, property),
       log: (text) => {
         node.debug(text);
       },

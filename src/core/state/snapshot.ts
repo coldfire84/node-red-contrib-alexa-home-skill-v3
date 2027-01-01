@@ -1,7 +1,8 @@
 /**
  * A device's full known state as one state message, for the snapshot sent
  * after availability on every connect: the service may have missed changes
- * while the connection was down, or restarted. Pure.
+ * while the connection was down, or restarted. Values restored from the
+ * service's device list are left out: the service has them already. Pure.
  */
 import type { StateProperties } from '../model.js';
 
@@ -16,6 +17,7 @@ import { mergeState } from './state-window.js';
  */
 export function snapshotState(known: DeviceState): StateProperties {
   return Object.entries(known)
+    .filter(([, sample]) => sample.source === 'flow')
     .sort(
       ([, left], [, right]) =>
         left.sampledAt - right.sampledAt || left.recorded - right.recorded,

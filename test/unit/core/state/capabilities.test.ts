@@ -49,6 +49,7 @@ describe('unsupportedProperties', () => {
     ['thermostatSetPoint', 'ThermostatController'],
     ['thermostatMode', 'ThermostatController'],
     ['targetSetpointDelta', 'ThermostatController'],
+    ['humidity', 'HumiditySensor'],
   ])('%s is covered by %s', (property, capability) => {
     expect(unsupportedProperties([property], [capability])).toEqual([]);
     expect(unsupportedProperties([property], [])).toHaveLength(1);
@@ -58,6 +59,15 @@ describe('unsupportedProperties', () => {
     expect(unsupportedProperties(STATE_PROPERTY_NAMES, [])).toHaveLength(
       STATE_PROPERTY_NAMES.length,
     );
+  });
+
+  it('needs HumiditySensor for humidity: a thermostat alone does not cover it', () => {
+    expect(
+      unsupportedProperties(
+        ['humidity'],
+        ['ThermostatController', 'TemperatureSensor'],
+      ),
+    ).toEqual([{ property: 'humidity', neededOneOf: ['HumiditySensor'] }]);
   });
 
   it('leaves names that are not state properties alone', () => {
@@ -90,11 +100,12 @@ describe('deviceCapabilities', () => {
           discoveryEndpoint('7', 'Thermostat', [
             'ThermostatController',
             'TemperatureSensor',
+            'HumiditySensor',
           ]),
         ],
         '7',
       ),
-    ).toEqual(['ThermostatController', 'TemperatureSensor']);
+    ).toEqual(['ThermostatController', 'TemperatureSensor', 'HumiditySensor']);
   });
 
   it('leaves out the interfaces every endpoint has', () => {

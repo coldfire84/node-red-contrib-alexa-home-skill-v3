@@ -13,12 +13,13 @@
  * A property whose live value was sent since the mask was last reset is
  * left out (the device's other properties are still sent): the drain never
  * sends an older value after a newer one. Only known values are sent: the
- * *Delta changes are not state (device-state.ts).
+ * *Delta changes are not state (device-state.ts), and of those only the ones
+ * the session replays (see SnapshotDependencies.replays).
  */
 import type { StateUpdate } from '../model.js';
 import type { Clock, Logger } from '../ports.js';
 
-import type { DeviceStates } from './device-state.js';
+import type { DeviceStates, SampledValue } from './device-state.js';
 import { snapshotState } from './snapshot.js';
 
 /** The gap between two snapshot messages: at most 20 a second. */
@@ -93,15 +94,16 @@ function staleAfter(properties: Iterable<string>): Set<string> {
  * snapshot started, or undefined when nothing is left.
  */
 function snapshotOf(
-  states: DeviceStates,
-  newId: () => string,
+  { states, newId, replays }: SnapshotDependencies,
   live: Pick<ReturnType<typeof createLiveLog>, 'since'>,
   endpointId: string,
 ): StateUpdate | undefined {
-  const known = states.deviceState(endpointId);
+  const known = Object.entries(states.deviceState(endpointId) ?? {}).filter(
+    ([name, sample]) => replays(endpointId, name, sample),
+  );
   const stale = staleAfter(live.since(endpointId));
   const state = Object.fromEntries(
-    Object.entries(known ? snapshotState(known) : {}).filter(
+    Object.entries(snapshotState(Object.fromEntries(known))).filter(
       ([name]) => !stale.has(name),
     ),
   );
@@ -150,22 +152,26 @@ interface SnapshotDependencies {
   /** A random number from 0 up to 1, as Math.random gives. */
   readonly random: () => number;
   readonly states: DeviceStates;
+  /**
+   * Whether a device's known value is sent: a session that took over the
+   * store of an earlier one never sends again what that one sent.
+   */
+  readonly replays: (
+    endpointId: string,
+    property: string,
+    value: SampledValue,
+  ) => boolean;
   readonly publishState: (update: StateUpdate, deviceName: unknown) => void;
   readonly isConnected: () => boolean;
   /** Whether state may be sent now: connected, and the service available. */
   readonly maySend: () => boolean;
 }
 
-export function createSnapshotSender({
-  clock,
-  log,
-  newId,
-  random,
-  states,
-  publishState,
-  isConnected,
-  maySend,
-}: SnapshotDependencies): SnapshotSender {
+export function createSnapshotSender(
+  dependencies: SnapshotDependencies,
+): SnapshotSender {
+  const { clock, log, random, publishState, isConnected, maySend } =
+    dependencies;
   /** In the order added: a Set keeps it, and each device once. */
   const pending = new Set<string>();
   const live = createLiveLog();
@@ -182,7 +188,7 @@ export function createSnapshotSender({
     stopTimer = undefined;
     if (!maySend()) return;
     const update = takeNext(pending, (endpointId) =>
-      snapshotOf(states, newId, live, endpointId),
+      snapshotOf(dependencies, live, endpointId),
     );
     if (update) {
       publishState(update, update.endpointId);

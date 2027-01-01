@@ -112,6 +112,59 @@ describe('handleStateInput', () => {
     expect(deps.queue).toHaveBeenCalledOnce();
   });
 
+  it("says at debug level, with no value, when it starts from the service's stored value", () => {
+    const { deps } = setup({}, { brightness: 40, power: 'ON' });
+    const message = {
+      command: 'AdjustBrightness',
+      payload: 10,
+      acknowledge: true,
+    };
+    handleStateInput(message, {
+      ...deps,
+      isRestored: (property) => property === 'brightness',
+    });
+    expect(message.payload).toEqual({ state: { brightness: 50 } });
+    expect(deps.log).toHaveBeenCalledExactlyOnceWith(
+      "Lamp state node: AdjustBrightness starting from the service's stored brightness: the flow has not reported it since Node-RED started.",
+    );
+    expect(deps.warn).not.toHaveBeenCalled();
+  });
+
+  it('says nothing more when it starts from a value the flow reported', () => {
+    const { deps } = setup({}, { brightness: 40 });
+    handleStateInput(
+      { command: 'AdjustBrightness', payload: 10, acknowledge: true },
+      { ...deps, isRestored: () => false },
+    );
+    expect(deps.log).not.toHaveBeenCalled();
+  });
+
+  it('works out two relative commands in a row, each from the last', () => {
+    let known: Record<string, unknown> = { brightness: 50 };
+    const { deps } = setup();
+    const reported: unknown[] = [];
+    const chained = {
+      ...deps,
+      known: () => known,
+      queue: (update: { readonly payload: unknown }) => {
+        const { state } = update.payload as {
+          state: Record<string, unknown>;
+        };
+        reported.push(state.brightness);
+        known = { ...known, ...state };
+      },
+    };
+    const adjust = (): void => {
+      handleStateInput(
+        { command: 'AdjustBrightness', payload: 10, acknowledge: true },
+        chained,
+      );
+    };
+    adjust();
+    adjust();
+    expect(reported).toStrictEqual([60, 70]);
+  });
+
   it('logs and reports nothing for a relative command when the value is not known', () => {
     const { deps } = setup();
     handleStateInput(

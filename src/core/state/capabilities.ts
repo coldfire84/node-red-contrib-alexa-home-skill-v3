@@ -13,6 +13,8 @@ const CAPABILITY_PROPERTIES: Readonly<Record<string, readonly string[]>> = {
   ColorController: ['colorHue', 'colorSaturation', 'colorBrightness'],
   ColorTemperatureController: ['colorTemperature'],
   ContactSensor: ['contact'],
+  // A thermostat reports humidity only with the interface ticked, as on the service.
+  HumiditySensor: ['humidity'],
   InputController: ['input'],
   LockController: ['lock'],
   ModeController: ['mode'],
@@ -40,6 +42,16 @@ function capabilitiesFor(property: string): string[] {
     .map(([capability]) => capability);
 }
 
+/** Whether one of the capabilities covers the state property. */
+export function isCovered(
+  property: string,
+  capabilities: readonly string[],
+): boolean {
+  return capabilitiesFor(property).some((capability) =>
+    capabilities.includes(capability),
+  );
+}
+
 /**
  * The state properties in `names` that none of the capabilities covers,
  * each with the capabilities that would. Names that are not state
@@ -52,14 +64,17 @@ export function unsupportedProperties(
   const unsupported = [];
   for (const property of names) {
     const needed = capabilitiesFor(property);
-    if (needed.length === 0) continue;
-    if (needed.some((capability) => capabilities.includes(capability))) {
-      continue;
-    }
+    if (needed.length === 0 || isCovered(property, capabilities)) continue;
     unsupported.push({ property, neededOneOf: needed });
   }
   return unsupported;
 }
+
+/** An object's own field, else undefined: nothing comes from a prototype. */
+const ownField = (value: unknown, key: string): unknown =>
+  typeof value === 'object' && value !== null && Object.hasOwn(value, key)
+    ? (value as Readonly<Record<string, unknown>>)[key]
+    : undefined;
 
 /** At most this many capabilities are read for one device. */
 const MAX_CAPABILITIES = 64;
@@ -78,16 +93,22 @@ const ALWAYS_PRESENT = new Set(['Alexa', 'EndpointHealth']);
  * plain name ('PowerController') is read as it is.
  */
 function capabilityName(entry: unknown): string | undefined {
-  let raw = entry;
-  if (typeof entry === 'object' && entry !== null) {
-    raw = (entry as { readonly interface?: unknown }).interface;
-  }
+  const raw =
+    typeof entry === 'object' && entry !== null
+      ? ownField(entry, 'interface')
+      : entry;
   if (typeof raw !== 'string') return undefined;
   const name = raw.startsWith('Alexa.') ? raw.slice('Alexa.'.length) : raw;
   if (!CAPABILITY_NAME.test(name) || ALWAYS_PRESENT.has(name)) {
     return undefined;
   }
   return name;
+}
+
+/** The capability entries of one device list entry, if it has any. */
+function ownCapabilityEntries(device: unknown): unknown[] | undefined {
+  const capabilities = ownField(device, 'capabilities');
+  return Array.isArray(capabilities) ? capabilities : undefined;
 }
 
 /** The capability entries of a device in the device list, if it has any. */
@@ -101,10 +122,7 @@ function capabilityEntries(
       (entry as { readonly endpointId?: unknown } | null | undefined)
         ?.endpointId === endpointId,
   );
-  const capabilities = (
-    device as { readonly capabilities?: unknown } | undefined
-  )?.capabilities;
-  return Array.isArray(capabilities) ? capabilities : undefined;
+  return ownCapabilityEntries(device);
 }
 
 const isFiniteNumber = (value: unknown): value is number =>
@@ -153,7 +171,22 @@ export function deviceCapabilities(
   devices: unknown,
   endpointId: string,
 ): readonly string[] | undefined {
-  const capabilities = capabilityEntries(devices, endpointId);
+  return capabilityNames(capabilityEntries(devices, endpointId));
+}
+
+/**
+ * One device list entry's capabilities, or undefined when it has none
+ * listed (see deviceCapabilities).
+ */
+export function entryCapabilities(
+  device: unknown,
+): readonly string[] | undefined {
+  return capabilityNames(ownCapabilityEntries(device));
+}
+
+function capabilityNames(
+  capabilities: readonly unknown[] | undefined,
+): readonly string[] | undefined {
   if (capabilities === undefined) return undefined;
   const names = new Set<string>();
   for (const entry of capabilities.slice(0, MAX_CAPABILITIES)) {

@@ -12,12 +12,23 @@
  * known, those
  * that have a change property (percentageDelta, …) report the change as
  * before, and the others report nothing.
+ *
+ * Thermostat values are numbers in the device's own scale: the service
+ * converts Alexa's and Google's temperatures before they reach the flow,
+ * so nothing here converts.
  */
 import type { StateProperties } from '../model.js';
 
 export type CommandState =
-  /** The command changes these state properties. */
-  | { readonly kind: 'state'; readonly state: StateProperties }
+  /**
+   * The command changes these state properties. A relative command names
+   * the known property it added its change to (startedFrom).
+   */
+  | {
+      readonly kind: 'state';
+      readonly state: StateProperties;
+      readonly startedFrom?: string;
+    }
   /** The command has no state to report (media controls). */
   | { readonly kind: 'stateless' }
   /** A relative command for a property whose current value is not known. */
@@ -35,32 +46,56 @@ export type CommandState =
 /** A device's known property values, by name. */
 export type KnownState = Readonly<Record<string, unknown>>;
 
+/**
+ * The properties a relative command starts from: the values worth keeping
+ * across a restart, and the ones the service's device list gives back.
+ */
+export const RESTORABLE_PROPERTIES: readonly string[] = [
+  'brightness',
+  'colorTemperature',
+  'percentage',
+  'rangeValue',
+  'thermostatSetPoint',
+  'volume',
+];
+
+/** What a row makes of a command: state, or a value it needs and lacks. */
+type RowResult = Extract<
+  CommandState,
+  { readonly kind: 'state' | 'not-known' }
+>;
+
 type StateRow = (
   payload: unknown,
   known: KnownState,
   range: RangeLimits | undefined,
-) => StateProperties | { readonly notKnown: string };
+) => RowResult;
+
+const stated = (state: StateProperties): RowResult => ({
+  kind: 'state',
+  state,
+});
 
 const as =
   (property: string): StateRow =>
-  (payload) => ({ [property]: payload });
+  (payload) =>
+    stated({ [property]: payload });
 
 /**
  * A Google fan speed as the command node passes it on ("S3", the service's
  * speed names S1 to S10) is range value 3; any other value as it is.
  */
-function rangeValue(payload: unknown): StateProperties {
+function rangeValue(payload: unknown): RowResult {
   const match = typeof payload === 'string' ? /^S(\d+)$/u.exec(payload) : null;
-  return { rangeValue: match ? Number(match[1]) : payload };
+  return stated({ rangeValue: match ? Number(match[1]) : payload });
 }
 
 /**
  * Google's heatcool mode, which the command node passes on as "HEATCOOL",
  * keeps the temperature in a range: Alexa's AUTO. Other modes as they are.
  */
-const thermostatMode = (payload: unknown): StateProperties => ({
-  thermostatMode: payload === 'HEATCOOL' ? 'AUTO' : payload,
-});
+const thermostatMode = (payload: unknown): RowResult =>
+  stated({ thermostatMode: payload === 'HEATCOOL' ? 'AUTO' : payload });
 
 /** Where a relative command's property may go. */
 interface Bounds {
@@ -123,11 +158,15 @@ const relative =
     const delta = change.by ?? payload;
     if (typeof current === 'number' && typeof delta === 'number') {
       const bounds = typeof fixed === 'function' ? fixed(range) : fixed;
-      return { [property]: within(current + delta, bounds) };
+      return {
+        kind: 'state',
+        state: { [property]: within(current + delta, bounds) },
+        startedFrom: property,
+      };
     }
     return change.fallback === undefined
-      ? { notKnown: property }
-      : { [change.fallback]: payload };
+      ? { kind: 'not-known', property }
+      : stated({ [change.fallback]: payload });
   };
 
 const COMMAND_STATES: ReadonlyMap<string, StateRow> = new Map<string, StateRow>(
@@ -158,17 +197,17 @@ const COMMAND_STATES: ReadonlyMap<string, StateRow> = new Map<string, StateRow>(
       'IncreaseColorTemperature',
       relative('colorTemperature', KELVIN, { by: KELVIN_STEP }),
     ],
-    ['Lock', () => ({ lock: 'LOCKED' })],
+    ['Lock', () => stated({ lock: 'LOCKED' })],
     ['SetBrightness', as('brightness')],
     [
       'SetColor',
       (payload) => {
         const color = payload as Readonly<Record<string, unknown>>;
-        return {
+        return stated({
           colorHue: color.hue,
           colorSaturation: color.saturation,
           colorBrightness: color.brightness,
-        };
+        });
       },
     ],
     ['SetColorTemperature', as('colorTemperature')],
@@ -182,7 +221,7 @@ const COMMAND_STATES: ReadonlyMap<string, StateRow> = new Map<string, StateRow>(
     ['SetVolume', as('volume')],
     ['TurnOff', as('power')],
     ['TurnOn', as('power')],
-    ['Unlock', () => ({ lock: 'UNLOCKED' })],
+    ['Unlock', () => stated({ lock: 'UNLOCKED' })],
   ],
 );
 
@@ -238,12 +277,7 @@ export function commandToState(
   }
   const rows: ReadonlyMap<unknown, StateRow> = COMMAND_STATES;
   const row = rows.get(looseName(command));
-  if (row !== undefined) {
-    const state = row(payload, known, range);
-    return 'notKnown' in state
-      ? { kind: 'not-known', property: String(state.notKnown) }
-      : { kind: 'state', state };
-  }
+  if (row !== undefined) return row(payload, known, range);
   const stateless: readonly unknown[] = STATELESS_COMMANDS;
   if (stateless.includes(command)) {
     return { kind: 'stateless' };
