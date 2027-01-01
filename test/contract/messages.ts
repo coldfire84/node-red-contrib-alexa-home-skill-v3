@@ -46,6 +46,7 @@ const stateProperties = object(
     // The service's range check lets values below 0 through.
     colorTemperature: optional(numberUpTo(10_000)),
     contact: optional(detection),
+    humidity: optional(numberIn(0, 100)),
     input: optional(text),
     lock: optional(oneOf(['LOCKED', 'UNLOCKED'])),
     mode: optional(text),

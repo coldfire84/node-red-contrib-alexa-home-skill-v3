@@ -328,5 +328,19 @@
       },
       "installId": "00000000-0000-4000-8000-0000000000aa"
     }
+  },
+  {
+    "name": "flow: temperature and humidity sensor",
+    "topic": "state/user/26",
+    "message": {
+      "messageId": "00000000-0000-4000-8000-000000000000",
+      "payload": {
+        "state": {
+          "humidity": 48.5,
+          "temperature": 19.5
+        }
+      },
+      "installId": "00000000-0000-4000-8000-0000000000aa"
+    }
   }
 ]

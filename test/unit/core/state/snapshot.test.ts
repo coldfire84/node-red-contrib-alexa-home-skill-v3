@@ -64,6 +64,12 @@ describe('snapshotState', () => {
     ).toEqual({ colorTemperature: 3000 });
   });
 
+  it('includes a humidity reading', () => {
+    expect(
+      snapshotState(known([{ temperature: 19.5, humidity: 48.5 }, 1])),
+    ).toEqual({ temperature: 19.5, humidity: 48.5 });
+  });
+
   it('leaves out changes (the *Delta properties)', () => {
     expect(
       snapshotState(known([{ percentage: 10, percentageDelta: 5 }, 1])),

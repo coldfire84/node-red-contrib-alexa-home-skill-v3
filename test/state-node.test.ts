@@ -426,6 +426,28 @@ describe('properties the device does not support', () => {
     );
   });
 
+  it('sends temperature and humidity together, with no warning', async () => {
+    setDevicesResponse(200, [
+      discoveryEndpoint(
+        DEVICE,
+        'Lounge Sensor',
+        ['TemperatureSensor', 'HumiditySensor'],
+        ['TEMPERATURE_SENSOR'],
+      ),
+    ]);
+    const { client, state, warn } = await loadWithDeviceList([stateNode()]);
+    state.receive({
+      payload: { state: { temperature: 19.5, humidity: 48.5 } },
+    });
+    await settle();
+    expect(statePublishes(client).map(({ message }) => message)).toEqual([
+      expect.objectContaining({
+        payload: { state: { temperature: 19.5, humidity: 48.5 } },
+      }),
+    ]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('warns once about a property that is not a state property', async () => {
     const { client, state } = await setup();
     const warn = vi.spyOn(state, 'warn');

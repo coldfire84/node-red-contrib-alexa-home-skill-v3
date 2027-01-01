@@ -58,6 +58,7 @@ export const MQTT_STATE_PROPERTIES = [
   'colorSaturation',
   'colorTemperature',
   'contact',
+  'humidity',
   'input',
   'lock',
   'mode',

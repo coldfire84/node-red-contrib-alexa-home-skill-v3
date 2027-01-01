@@ -13,6 +13,8 @@ const CAPABILITY_PROPERTIES: Readonly<Record<string, readonly string[]>> = {
   ColorController: ['colorHue', 'colorSaturation', 'colorBrightness'],
   ColorTemperatureController: ['colorTemperature'],
   ContactSensor: ['contact'],
+  // A thermostat reports humidity only with the interface ticked, as on the service.
+  HumiditySensor: ['humidity'],
   InputController: ['input'],
   LockController: ['lock'],
   ModeController: ['mode'],
