@@ -164,6 +164,13 @@
     <dt>_messageId, _endpointId, _confId</dt>
     <dd>identify the command for the Response and State nodes. Keep them on the message.</dd>
   </dl>
+  <h3>Details</h3>
+  <p>Google's "brighter" and "dimmer" arrive as <code>AdjustBrightness</code>, and "warmer" and
+     "cooler" as <code>AdjustTargetTemperature</code>, with the change in <code>payload</code>, as
+     from Alexa. Google sends them only for devices without state reporting. A negative percent from
+     Google counts as dimmer.</p>
+  <p>A command the node cannot read does not reach your flow. The node warns and answers it as not
+     supported.</p>
 </script>
 
 <script type="text/javascript">

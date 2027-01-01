@@ -189,6 +189,10 @@ const GOOGLE = 'action.devices.commands.';
 export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}ActivateScene`]: fields({ deactivate: optional(flag) }),
   [`${GOOGLE}BrightnessAbsolute`]: fields({ brightness: optional(anyNumber) }),
+  [`${GOOGLE}BrightnessRelative`]: fields({
+    brightnessRelativePercent: optional(anyNumber),
+    brightnessRelativeWeight: optional(anyNumber),
+  }),
   [`${GOOGLE}ColorAbsolute`]: fields({
     color: fields({
       temperature: optional(anyNumber),
@@ -222,6 +226,11 @@ export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}ThermostatTemperatureSetpoint`]: fields({
     thermostatTemperatureSetpoint: optional(anyNumber),
     // The thermostat's own scale, which the service converts to (0.64 on).
+    temperatureScale: optional(oneOf(['CELSIUS', 'FAHRENHEIT'])),
+  }),
+  [`${GOOGLE}TemperatureRelative`]: fields({
+    thermostatTemperatureRelativeDegree: optional(anyNumber),
+    thermostatTemperatureRelativeWeight: optional(anyNumber),
     temperatureScale: optional(oneOf(['CELSIUS', 'FAHRENHEIT'])),
   }),
   [`${GOOGLE}volumeRelative`]: fields({ relativeSteps: anyNumber }),
