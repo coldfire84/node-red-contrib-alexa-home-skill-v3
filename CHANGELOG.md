@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+Some of these changes need the service's 0.64 update, as noted. With an earlier service the add-in works as 0.5.1 did for those.
+
+### Added
+
+- **Humidity.** The state node sends `humidity`, a number from 0 to 100, for temperature sensors and thermostats. Tick Humidity on the device on the service website so Alexa and Google are told about it. `relativeHumidity`, `humidityAmbientPercent` and `thermostatHumidityAmbient` get a hint to use `humidity`.
+- **The state node keeps each device's last state across deploys.** "Brighter", "raise the blind" and other relative commands are reported straight after a full deploy or a change to the account node. Before, the state was lost and the next relative command was not reported until the flow sent the device's state again. The state is kept in Node-RED's memory; nothing is written to disk. After a deploy, only values that had not been sent yet are sent again.
+- **After Node-RED starts, the state node picks up the last state the service holds** for each device, once the account's device list has loaded, a few seconds after the start. It is only the starting point for relative commands: it is never sent back on its own, and the flow's next report replaces it. Needs the service's 0.64 update.
+
+### Changed
+
+- The command node's automatic acknowledgement tells the service it was automatic, so Google is told the command was accepted, and the state your flow reports follows. Answers from the response node are unchanged. Needs the service's 0.64 update.
+- The account's kept state starts empty when you change its MQTT host, Web API host or username, or delete or disable the account node. Changing only the password keeps it.
+- Each time the device list loads, the state node forgets devices that have left the account and properties a device no longer has an interface for. When a thermostat or temperature sensor changes between Celsius and Fahrenheit, its kept setpoint and temperature are dropped.
+
+### Fixed
+
+- Google thermostat setpoints reach your flow in the thermostat's own scale, with `msg.temperatureScale` set to match. Before, they were always labelled `CELSIUS`. Needs the service's 0.64 update. **Fahrenheit thermostats used with Google need this version** for a correct label. If your flow converted Google's setpoints from Celsius itself, remove that conversion.
+
 ## 0.5.1
 
 ### Added
