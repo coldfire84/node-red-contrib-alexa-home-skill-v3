@@ -134,11 +134,17 @@ export const refused = (reason: string): ConnectionStatus => ({
  * session's first is a reconnect.
  */
 function connectionNotes(
-  stats: SessionStats,
+  {
+    stats,
+    changed,
+  }: Pick<SessionDependencies, 'changed'> & {
+    readonly stats: SessionStats;
+  },
   current: () => ConnectionStatus | undefined,
 ) {
   let hasConnected = false;
   return (next: ConnectionStatus | undefined): void => {
+    changed?.('status');
     const isUp = next === CONNECTED;
     if (isUp === (current() === CONNECTED)) return;
     if (isUp) {
@@ -163,13 +169,13 @@ export function createStatusBoard(
     clock,
     log,
     devices,
-    stats,
-  }: Pick<SessionDependencies, 'clock' | 'log' | 'devices'> & {
+    ...notes
+  }: Pick<SessionDependencies, 'clock' | 'log' | 'devices' | 'changed'> & {
     readonly stats: SessionStats;
   },
 ) {
   let current: ConnectionStatus | undefined;
-  const noteChange = connectionNotes(stats, () => current);
+  const noteChange = connectionNotes(notes, () => current);
   /** While true, "connected" is shown as SERVICE_UNAVAILABLE. */
   let isServiceDown = false;
   /** The members shown DEVICE_NOT_FOUND, by ID. */

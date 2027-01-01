@@ -3,7 +3,8 @@
  * can name several under one ID), so the answer can say how long the
  * command took to handle, and a manual acknowledgement that comes after the
  * service has stopped waiting can be pointed out. A command still without
- * an answer when the window ends is told to `timedOut`, once. Entries are
+ * an answer when the window ends is told to `timedOut`, once, when the
+ * window ends (a timer waits for the oldest), or sooner if read. Entries are
  * dropped when answered, and old ones when new commands arrive, so the
  * memory used stays small.
  */
@@ -26,6 +27,8 @@ export interface AckTiming {
   ) => number | undefined;
   /** Tells `timedOut` of the commands whose window has ended unanswered. */
   readonly settle: () => void;
+  /** Stops the timer: the session ends. */
+  readonly stop: () => void;
 }
 
 /** One entry per command and device. */
@@ -59,6 +62,18 @@ export function createAckTiming(
     const count = dropOld(waiting, (at) => now - at > windowMs);
     if (count > 0) timedOut(count);
   };
+  let stopTimer: (() => void) | undefined;
+  /** Waits until just past the oldest waiting command's window. */
+  const arm = (): void => {
+    const [oldest] = waiting.values();
+    if (stopTimer !== undefined || oldest === undefined) return;
+    const due = Math.max(0, oldest + windowMs + 1 - clock.now());
+    stopTimer = clock.after(due, () => {
+      stopTimer = undefined;
+      settle();
+      arm();
+    });
+  };
   return {
     received(messageId, endpointId) {
       if (typeof messageId !== 'string') return;
@@ -69,6 +84,7 @@ export function createAckTiming(
       arrivals.set(key, now);
       waiting.delete(key);
       waiting.set(key, now);
+      arm();
     },
     answered(messageId, endpointId) {
       // A late answer still counts its command as not answered in time.
@@ -80,5 +96,9 @@ export function createAckTiming(
       return at === undefined ? undefined : Math.max(0, clock.now() - at);
     },
     settle,
+    stop: (): void => {
+      stopTimer?.();
+      stopTimer = undefined;
+    },
   };
 }

@@ -18,6 +18,10 @@ import {
   type AccountSession,
 } from '../core/session.js';
 
+import {
+  createChangeSignal,
+  type ChangeSignal,
+} from '../core/session/change-signal.js';
 import { closeSafely } from './closing.js';
 import type { DeviceLists } from './device-lists.js';
 import { createInstallIds } from './install-id.js';
@@ -26,6 +30,13 @@ import { createStateStores, type StateStores } from './state-stores.js';
 import { systemClock } from './system-clock.js';
 
 const CONFIG_NODE_TYPE = 'alexa-smart-home-v3-conf';
+
+/**
+ * Where an account's change signal goes, over Node-RED's comms, with the
+ * account node's ID after a slash: data {what: 'status' | 'list'} and
+ * nothing else, so an editor learns no figures from it.
+ */
+export const CHANGED_TOPIC = 'alexa-smart-home/changed';
 
 /**
  * This run of the Node-RED process: made once when the add-in loads and
@@ -161,6 +172,28 @@ const storeAccount = (node: AccountNode) => ({
   username: node.username,
 });
 
+/**
+ * Keeps the account's list current. Each list brings the known state in
+ * line with the account, and gives back the service's stored state after
+ * a start. Lists arrive from a fetch, so after the node's session is made.
+ */
+const trackList = (
+  deviceLists: DeviceLists,
+  node: AccountNode,
+  log: Logger,
+  signal: ChangeSignal,
+) =>
+  deviceLists.track(
+    deviceListAccount(node),
+    log,
+    (devices) => {
+      node.session.applyDeviceList(devices);
+    },
+    () => {
+      signal.changed('status');
+    },
+  );
+
 export function registerConfigNode(
   red: NodeAPI,
   services: ConfigNodeServices,
@@ -180,16 +213,10 @@ export function registerConfigNode(
     readSettings(node, definition);
     const log = nodeLogger(node);
     const lease = stateStores.lease(node.id, storeAccount(node));
-    // Each list brings the known state in line with the account, and gives
-    // back the service's stored state after a start. Lists arrive from a
-    // fetch, so after the session below is made.
-    const directory = services.deviceLists.track(
-      deviceListAccount(node),
-      log,
-      (devices) => {
-        node.session.applyDeviceList(devices);
-      },
-    );
+    const signal = createChangeSignal(systemClock, (what) => {
+      red.comms?.publish(`${CHANGED_TOPIC}/${node.id}`, { what }, false);
+    });
+    const directory = trackList(services.deviceLists, node, log, signal);
     const session = createAccountSession({
       account: {
         username: node.username,
@@ -208,6 +235,7 @@ export function registerConfigNode(
       random: Math.random,
       ...(directory === undefined ? {} : { devices: directory }),
       ...leased(lease),
+      changed: signal.changed,
     });
     node.session = session;
     node.on('close', (removed, done) => {
@@ -218,6 +246,8 @@ export function registerConfigNode(
       // state the next one uses.
       lease.release();
       if (removed) stateStores.remove(node.id);
+      // Open sidebars read the account again: it went, or was redeployed.
+      signal.close();
       closeWhenDisconnected(node, session, done);
     });
   }

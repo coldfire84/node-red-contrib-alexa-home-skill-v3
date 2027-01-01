@@ -1,7 +1,6 @@
 /*
  * Reading and acting over the admin routes: what an answer means, which
- * answer is the latest, and the reader that polls the status and fetches
- * the devices when they change.
+ * answer is the latest, and the reader of the status and the devices.
  */
 
 /**
@@ -74,20 +73,23 @@ function post(action: string, accountId: string): JQuery.jqXHR {
 
 type SendAnswer = Parameters<typeof sendPhrase>[0];
 
+/** A failed read is tried again, except when refused or not deployed. */
+const outcomeOf = (xhr: { readonly status: number }): ReadOutcome =>
+  xhr.status === HTTP_FORBIDDEN || xhr.status === HTTP_NOT_FOUND
+    ? 'refused'
+    : 'retry';
+
 /** GETs a route for the chosen account: only the latest answer counts. */
 function createGet(panel: Panel, redraw: () => void) {
   const requests = createRequests();
-  let isReading = false;
   const get = (
     route: string,
     done: (answer: unknown) => void,
-    said?: (phrase: Phrase) => void,
+    ended: (outcome: ReadOutcome) => void,
   ): void => {
-    const { accountId } = panel;
     const request = requests.next();
-    isReading = true;
     $.ajax({
-      url: `${ROUTES}${route}/${encodeURIComponent(accountId)}`,
+      url: `${ROUTES}${route}/${encodeURIComponent(panel.accountId)}`,
       dataType: 'json',
       cache: false,
     })
@@ -95,8 +97,9 @@ function createGet(panel: Panel, redraw: () => void) {
         if (!requests.isLatest(request)) return;
         panel.failures = 0;
         panel.failure = undefined;
+        panel.readAt = Date.now();
         done(answer);
-        said?.({ key: 'notice.updated' });
+        ended('done');
       })
       .fail((xhr: JQuery.jqXHR) => {
         if (!requests.isLatest(request)) return;
@@ -107,15 +110,11 @@ function createGet(panel: Panel, redraw: () => void) {
           panel.status = undefined;
         }
         redraw();
-        said?.(panel.failure);
-      })
-      .always(() => {
-        if (requests.isLatest(request)) isReading = false;
+        ended(outcomeOf(xhr));
       });
   };
   return {
     get,
-    isReading: (): boolean => isReading,
     /** Drops the answers to the requests made so far. */
     forget: (): void => {
       requests.next();
@@ -123,17 +122,24 @@ function createGet(panel: Panel, redraw: () => void) {
   };
 }
 
-/** Reads the account's status and devices, and draws them. */
+/**
+ * Reads the account's status or its devices, and draws them; a status
+ * that shows the rows are out of date reads the devices too. `said` is
+ * told how a read asked for on Refresh ended.
+ */
 function createReader(panel: Panel, redraw: () => void) {
-  const { get, isReading, forget } = createGet(panel, redraw);
-  /** The devices, on opening, on Refresh and when the status changed. */
-  function loadDevices(said?: (phrase: Phrase) => void): void {
-    listAccounts(panel);
-    if (panel.accountId === '') {
-      forget();
-      redraw();
-      return;
-    }
+  const { get, forget } = createGet(panel, redraw);
+  let said: ((phrase: Phrase) => void) | undefined;
+  const tellSaid = (outcome: ReadOutcome): ReadOutcome => {
+    said?.(
+      outcome === 'done'
+        ? { key: 'notice.updated' }
+        : (panel.failure ?? { key: 'notice.failed' }),
+    );
+    said = undefined;
+    return outcome;
+  };
+  const readDevices = (done: (outcome: ReadOutcome) => void): void => {
     get(
       'overview',
       (answer) => {
@@ -142,18 +148,41 @@ function createReader(panel: Panel, redraw: () => void) {
         panel.status = overview;
         redraw();
       },
-      said,
+      (outcome) => {
+        done(tellSaid(outcome));
+      },
     );
-  }
-  /** The small status, every STATUS_INTERVAL_MS while the tab is open. */
-  function poll(): void {
-    if (isReading() || panel.accountId === '') return;
-    get('status', (answer) => {
-      const status = answer as Status;
-      panel.status = status;
-      if (needsRows(panel.overview, status)) loadDevices();
-      else redraw();
-    });
-  }
-  return { loadDevices, poll };
+  };
+  const readStatus = (done: (outcome: ReadOutcome) => void): void => {
+    let hasRows = true;
+    get(
+      'status',
+      (answer) => {
+        const status = answer as Status;
+        panel.status = status;
+        hasRows = !needsRows(panel.overview, status);
+        if (hasRows) redraw();
+      },
+      (outcome) => {
+        if (outcome === 'done' && !hasRows) readDevices(done);
+        else done(outcome);
+      },
+    );
+  };
+  return {
+    read: (kind: ReadKind, done: (outcome: ReadOutcome) => void): void => {
+      if (panel.accountId === '') {
+        forget();
+        redraw();
+        done('done');
+        return;
+      }
+      if (kind === 'list') readDevices(done);
+      else readStatus(done);
+    },
+    /** The next list read is for Refresh: its outcome is said. */
+    saying: (next: (phrase: Phrase) => void): void => {
+      said = next;
+    },
+  };
 }

@@ -20,7 +20,11 @@ import {
 } from './session/connection.js';
 import { createStatusBoard, missingMembers } from './session/status.js';
 import { createPublishing } from './session/state-publishing.js';
-import { createSessionStats, type SessionStats } from './session/stats.js';
+import {
+  createSessionStats,
+  watchStats,
+  type SessionStats,
+} from './session/stats.js';
 
 export type {
   AccountSession,
@@ -193,20 +197,96 @@ function overviewOf(
   };
 }
 
+/**
+ * The session, telling `changed` after each call that can change what the
+ * Devices sidebar shows. The change signal gathers them (change-signal.ts).
+ */
+function signalling(
+  session: AccountSession,
+  changed: () => void,
+): AccountSession {
+  type Call<K extends keyof AccountSession> = Parameters<AccountSession[K]>;
+  return {
+    ...session,
+    register: (...args: Call<'register'>) => {
+      session.register(...args);
+      changed();
+    },
+    deregister: (...args: Call<'deregister'>) => {
+      session.deregister(...args);
+      changed();
+    },
+    recordState: (...args: Call<'recordState'>) => {
+      session.recordState(...args);
+      changed();
+    },
+    forgetState: (...args: Call<'forgetState'>) => {
+      session.forgetState(...args);
+      changed();
+    },
+    reportState: (...args: Call<'reportState'>) => {
+      session.reportState(...args);
+      changed();
+    },
+    publishState: (...args: Call<'publishState'>) => {
+      session.publishState(...args);
+      changed();
+    },
+    clearKnownState: () => {
+      session.clearKnownState();
+      changed();
+    },
+  };
+}
+
+/** What the session is made with once its stats and signal are set. */
+type SignalledDependencies = SessionDependencies & {
+  readonly stats: SessionStats;
+  readonly changed: NonNullable<SessionDependencies['changed']>;
+};
+
+/** A device list arrived: the nodes' status, then the Devices sidebar. */
+const listSignal =
+  (
+    status: ReturnType<typeof createStatusBoard>,
+    changed: SignalledDependencies['changed'],
+  ) =>
+  (): void => {
+    status.listChanged();
+    changed('list');
+  };
+
 export function createAccountSession(
   given: SessionDependencies,
 ): AccountSession {
+  const changed = given.changed ?? ((): void => undefined);
+  const session = createSession({
+    ...given,
+    changed,
+    stats: watchStats(given.stats ?? createSessionStats(given.clock), () => {
+      changed('status');
+    }),
+  });
+  return given.changed === undefined
+    ? session
+    : signalling(session, () => {
+        changed('status');
+      });
+}
+
+function createSession(given: SignalledDependencies): AccountSession {
+  const { stats, changed } = given;
   const members = createMembers();
   const plan = given.adapter.connectPlan(given.account);
-  const stats = given.stats ?? createSessionStats(given.clock);
-  const status = createStatusBoard(members, { ...given, stats });
-  const dependencies = withWatchedDirectory(given, status.listChanged);
+  const status = createStatusBoard(members, given);
+  const listChanged = listSignal(status, changed);
+  const dependencies = withWatchedDirectory(given, listChanged);
   const publishing = createPublishing(dependencies, {
     plan,
     members,
     transport: () => connection.lifecycle.current(),
     serviceDown: status.serviceDown,
-    listChanged: status.listChanged,
+    listChanged,
     stats,
   });
   const { availability, states } = publishing;

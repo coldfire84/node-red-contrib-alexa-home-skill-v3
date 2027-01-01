@@ -64,12 +64,13 @@ export interface DeviceLists {
    * Keeps a deployed account's list current from now on, logging to the
    * account node's log, and hands each list it keeps to `received`;
    * undefined (nothing fetched) unless the host, username and password are
-   * all set and not too long.
+   * all set and not too long. `failed` is told of each fetch that fails.
    */
   track(
     account: AccountSettings,
     log: Logger,
     received?: (devices: unknown) => void,
+    failed?: () => void,
   ): DeviceListSync | undefined;
   /**
    * Stops keeping an account's list current, if `sync` still does it, and
@@ -212,12 +213,14 @@ function startTracking({
   account,
   accountLog,
   received,
+  failed,
 }: {
   readonly timing: Timing;
   readonly fetchDeviceList: FetchDeviceList;
   readonly account: AccountSettings;
   readonly accountLog: Logger;
   readonly received: (devices: unknown) => void;
+  readonly failed?: () => void;
 }): Tracked | undefined {
   const credentials = credentialsOf(account);
   if ('problem' in credentials) {
@@ -239,6 +242,7 @@ function startTracking({
         if (!signal.aborted) {
           tracked.latest = result;
           tracked.failedAt = result.ok ? undefined : timing.clock.now();
+          if (!result.ok) failed?.();
         }
         return toListResult(result);
       },
@@ -275,7 +279,7 @@ export function createDeviceLists(
     get: (id) => lists.get(id)?.devices,
     fetchedAt: (id) => lists.get(id)?.fetchedAt,
     failedAt: (id) => syncs.get(id)?.failedAt,
-    track(account, accountLog, listReceived) {
+    track(account, accountLog, listReceived, failed) {
       const id = String(account.id);
       const settings = digest(account);
       changed(id, settings);
@@ -284,6 +288,7 @@ export function createDeviceLists(
         fetchDeviceList,
         account,
         accountLog,
+        failed,
         received: (devices) => {
           lists.set(id, {
             settings,

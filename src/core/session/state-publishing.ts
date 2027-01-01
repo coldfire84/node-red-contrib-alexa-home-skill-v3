@@ -115,6 +115,7 @@ function timingWithStats({
       stats.routed();
     },
     settle: timing.settle,
+    stop: timing.stop,
   };
 }
 
@@ -130,7 +131,7 @@ type OutboxOptions = Pick<
 /** Publishing for a session: only while connected, with a debug trace. */
 function createOutbox(options: OutboxOptions) {
   const { adapter, account, log, clock, transport } = options;
-  const { answered, received, settle } = timingWithStats(options);
+  const { answered, received, settle, stop } = timingWithStats(options);
   const publish = createPublisher(log, transport);
   /** Answers a command that no node supports as failed. */
   const fail = ({ messageId, endpointId }: CommandInbound): void => {
@@ -173,6 +174,8 @@ function createOutbox(options: OutboxOptions) {
     },
     /** Counts the commands whose answer is overdue (for the sidebar). */
     settleTimeouts: settle,
+    /** The session ends: no timer is left running. */
+    stopTimers: stop,
     /** Returns true when the update was published. */
     publishState: (update: StateUpdate, deviceName: unknown): boolean =>
       publish(
@@ -640,6 +643,7 @@ export function createPublishing(
   /** The session ends: drops pending state and clears availability. */
   const finish = (current: Transport | undefined): void => {
     window.stopReporting();
+    outbox.stopTimers();
     sending.finish();
     outbox.responder.seen.stop();
     availability.end(current);

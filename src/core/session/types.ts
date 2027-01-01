@@ -126,6 +126,9 @@ export interface AccountSession
   clearKnownState(): void;
 }
 
+/** What changed, as the Devices sidebar is told (change-signal.ts). */
+export type ChangeKind = 'status' | 'list';
+
 export interface SessionDependencies {
   readonly account: AccountConfig;
   readonly adapter: ProtocolAdapter;
@@ -161,4 +164,9 @@ export interface SessionDependencies {
    * deploys). Without them the session keeps its own.
    */
   readonly stats?: SessionStats;
+  /**
+   * Told when what the Devices sidebar shows changed: the status (the
+   * connection, counts, sending, kept state) or the device list.
+   */
+  readonly changed?: (what: ChangeKind) => void;
 }

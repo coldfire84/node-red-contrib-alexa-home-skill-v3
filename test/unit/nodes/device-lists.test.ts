@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConnectTransport } from '../../../src/core/ports.js';
 import { fakeClock } from '../core/fake-clock.js';
+import { SIGNAL_GAP_MS } from '../../../src/core/session/change-signal.js';
 import { registerConfigNode } from '../../../src/nodes/config-node.js';
 import { createAccountSession } from '../../../src/core/session.js';
 import {
@@ -432,7 +433,9 @@ describe('the account node at start', () => {
   ) {
     userDir = mkdtempSync(path.join(os.tmpdir(), 'device-lists-test-'));
     let construct: ((this: Node, definition: never) => void) | undefined;
+    const comms = { publish: vi.fn() };
     const red = {
+      comms,
       log: log(),
       nodes: {
         createNode: vi.fn(),
@@ -481,7 +484,7 @@ describe('the account node at start', () => {
       webapiurl: 'web.example',
       ...definition,
     } as never);
-    return { node, untrack, closers };
+    return { node, untrack, closers, comms };
   }
 
   const directory = (isMissing: boolean) => ({
@@ -509,11 +512,40 @@ describe('the account node at start', () => {
       },
       expect.objectContaining({ warn: expect.any(Function) as unknown }),
       expect.any(Function),
+      expect.any(Function),
     );
     for (const close of closers) close(false, () => undefined);
     expect(untrack).toHaveBeenCalledWith('conf', sync, false);
     for (const close of closers) close(true, () => undefined);
     expect(untrack).toHaveBeenLastCalledWith('conf', sync, true);
+  });
+
+  it('tells the open editors that the account changed, with nothing else, and once on close', () => {
+    vi.useFakeTimers();
+    try {
+      let failed: (() => void) | undefined;
+      const track = vi.fn<DeviceLists['track']>((...args) => {
+        failed = args[3];
+        return directory(false);
+      });
+      const { closers, comms } = startAccount({}, track);
+      comms.publish.mockClear();
+      failed?.();
+      failed?.();
+      vi.advanceTimersByTime(SIGNAL_GAP_MS);
+      expect(comms.publish.mock.calls).toStrictEqual([
+        ['alexa-smart-home/changed/conf', { what: 'status' }, false],
+      ]);
+      // A redeploy with a signal waiting: told once, at once.
+      failed?.();
+      for (const close of closers) close(false, () => undefined);
+      vi.advanceTimersByTime(SIGNAL_GAP_MS * 5);
+      expect(comms.publish.mock.calls.slice(1)).toStrictEqual([
+        ['alexa-smart-home/changed/conf', { what: 'list' }, false],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("brings the account's known state in line with each list it keeps", () => {

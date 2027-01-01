@@ -118,4 +118,11 @@ export interface NodeAPI {
   readonly auth: {
     needsPermission(permission: string): AdminHandler;
   };
+  /**
+   * Messages to the open editors (missing in some test harnesses). Node-RED
+   * sends each one to every editor signed in with status.read.
+   */
+  readonly comms?: {
+    publish(topic: string, data: unknown, retain: boolean): void;
+  };
 }

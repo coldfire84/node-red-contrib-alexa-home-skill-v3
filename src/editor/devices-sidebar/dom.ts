@@ -194,6 +194,8 @@ interface Panel {
   /** Why the last read failed; undefined once one works. */
   failure: Phrase | undefined;
   failures: number;
+  /** When, on the browser's clock, the status was read or last aged. */
+  readAt: number;
 }
 
 /** What the drawn parts call back. */

@@ -197,6 +197,6 @@ const needsRows = (shown: Overview | undefined, status: Status): boolean =>
   shown.lastReportAt !== status.lastReportAt ||
   shown.waiting !== status.waiting;
 
-/** The wait before the next read: longer after each failure in a row. */
+/** The wait before a failed read is tried again: longer after each. */
 const nextDelay = (failures: number): number =>
-  Math.min(STATUS_INTERVAL_MS * 2 ** failures, MAX_RETRY_MS);
+  Math.min(FIRST_RETRY_MS * 2 ** Math.max(0, failures - 1), MAX_RETRY_MS);

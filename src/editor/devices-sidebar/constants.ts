@@ -8,12 +8,10 @@
 
 const SIDEBAR_ID = 'alexa-smart-home-v3-devices';
 const ACTION_SHOW = 'alexa-smart-home-v3:show-devices';
-/** How often the open sidebar reads the small status (no service call). */
-const STATUS_INTERVAL_MS = 30_000;
+/** The wait before a failed read is tried again, doubled each time. */
+const FIRST_RETRY_MS = 5000;
 /** The longest wait between reads while they keep failing. */
 const MAX_RETRY_MS = 300_000;
-/** When the sidebar reads the devices again after Send now. */
-const AFTER_SEND_MS = 3000;
 const STYLE_ID = 'alexa-smart-home-v3-devices-style';
 /** Marks the elements that keep focus when the panel is drawn again. */
 const KEY = 'data-ashv3-key';
@@ -27,6 +25,8 @@ const COMMAND_TYPE = 'alexa-smart-home-v3';
 const STATE_TYPE = 'alexa-smart-home-v3-state';
 const TEXT = 'node-red-contrib-alexa-smart-home/alexa:devices.';
 const ROUTES = 'alexa-smart-home-v3/';
+/** An account's change signal: CHANGED_TOPIC in nodes/config-node.ts. */
+const CHANGED_TOPIC = 'alexa-smart-home/changed';
 /** What Send now and Clear ask for: WRITE_PERMISSION in nodes/admin-routes.ts. */
 const WRITE_PERMISSION = 'alexa-smart-home-v3-conf.write';
 

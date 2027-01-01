@@ -55,6 +55,8 @@ declare const RED: {
     /** Shows the node on the canvas, opening its flow. */
     reveal(id: string): void;
   };
+  /** Messages from the runtime. */
+  readonly comms: CommsPort;
   readonly events: {
     on(event: string, handler: () => void): void;
     off(event: string, handler: () => void): void;
@@ -82,6 +84,20 @@ declare const RED: {
     },
   ): { close(): void };
 };
+
+/** The parts of RED.comms the editor uses; on and off are newer. */
+interface CommsPort {
+  subscribe(
+    topic: string,
+    callback: (topic: string, data: unknown) => void,
+  ): void;
+  unsubscribe(
+    topic: string,
+    callback: (topic: string, data: unknown) => void,
+  ): void;
+  on?(event: string, handler: () => void): void;
+  off?(event: string, handler: () => void): void;
+}
 
 interface Window {
   /** The editor script's functions, called from alexa.html. */

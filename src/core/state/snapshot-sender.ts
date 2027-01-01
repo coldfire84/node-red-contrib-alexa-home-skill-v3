@@ -196,6 +196,8 @@ type ValueRule = (
 /** What the snapshot sender needs. */
 interface SnapshotDependencies {
   readonly clock: Clock;
+  /** Told when a drain starts, sends and ends (change-signal.ts). */
+  readonly changed?: (what: 'status') => void;
   readonly log: Logger;
   readonly newId: () => string;
   /** A random number from 0 up to 1, as Math.random gives. */
@@ -219,20 +221,27 @@ interface SnapshotDependencies {
 }
 
 /** Counts what a drain sends, and notes when it sent its first message. */
-function createDrainRecord(clock: Clock, log: Logger) {
+function createDrainRecord({
+  clock,
+  log,
+  changed,
+}: Pick<SnapshotDependencies, 'clock' | 'log' | 'changed'>) {
   let sent = 0;
   let firstSentAt = Number.NEGATIVE_INFINITY;
   return {
     started: (): void => {
       sent = 0;
+      changed?.('status');
     },
     sentOne: (): void => {
       if (sent === 0) firstSentAt = clock.now();
       sent += 1;
+      changed?.('status');
     },
     ended: (): void => {
       if (sent > 0)
         log.debug(`Sent the known state of ${String(sent)} device(s)`);
+      changed?.('status');
     },
     firstSentAt: (): number => firstSentAt,
   };
@@ -290,12 +299,11 @@ function createDrainTimer(clock: Clock) {
 export function createSnapshotSender(
   dependencies: SnapshotDependencies,
 ): SnapshotSender {
-  const { clock, log, random, publishState, isConnected, maySend } =
-    dependencies;
+  const { clock, random, publishState, isConnected, maySend } = dependencies;
   /** In the order added: a Set keeps it, and each device once. */
   const pending = new Set<string>();
   const live = createLiveLog();
-  const record = createDrainRecord(clock, log);
+  const record = createDrainRecord(dependencies);
   const timer = createDrainTimer(clock);
   let isSent = dependencies.replays; // the rule of the drain waiting or running
 

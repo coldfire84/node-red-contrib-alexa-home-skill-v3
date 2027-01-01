@@ -1,6 +1,6 @@
 /*
- * The sidebar itself: the tab, its polling, and add() and remove(), which
- * come and go with the account node type (alexa.html).
+ * The sidebar itself: the tab, its reads (live.ts), and add() and
+ * remove(), which come and go with the account node type (alexa.html).
  */
 
 const model = {
@@ -24,7 +24,45 @@ const model = {
   failurePhrase,
   sendPhrase,
   createRequests,
+  createLive,
+  aged,
 };
+
+/** The panel's times moved on to now, drawn again (live.ts). */
+function ageTimes(panel: Panel, redraw: () => void): void {
+  const now = Date.now();
+  const elapsed = now - panel.readAt;
+  panel.status = aged(panel.status, elapsed);
+  panel.overview = aged(panel.overview, elapsed);
+  panel.readAt = now;
+  redraw();
+}
+
+/** Calls `run` once after `ms`; returns a function that cancels it. */
+function after(ms: number, run: () => void): () => void {
+  const timer = window.setTimeout(run, ms);
+  return () => {
+    window.clearTimeout(timer);
+  };
+}
+
+/** The panel's reads, on the editor's comms and timers. */
+const liveFor = (
+  panel: Panel,
+  read: LiveOptions['read'],
+  redraw: () => void,
+): ReturnType<typeof createLive> =>
+  createLive({
+    comms: RED.comms,
+    isShown: () => panel.view.content.is(':visible'),
+    accountId: () => panel.accountId,
+    read,
+    after,
+    retryDelay: () => nextDelay(panel.failures),
+    tick: () => {
+      ageTimes(panel, redraw);
+    },
+  });
 
 function createSidebar() {
   const view = createView();
@@ -42,6 +80,7 @@ function createSidebar() {
     status: undefined,
     failure: undefined,
     failures: 0,
+    readAt: Date.now(),
   };
   const handlers: Handlers = {
     redraw: () => {
@@ -49,17 +88,22 @@ function createSidebar() {
     },
     manageUrl: () => chosenManageUrl(panel),
   };
-  const { loadDevices, poll } = createReader(panel, handlers.redraw);
+  const reader = createReader(panel, handlers.redraw);
+  const live = liveFor(panel, reader.read, handlers.redraw);
+  /** The accounts again, then one read; a new account drops the old reads. */
   const load = (): void => {
-    loadDevices();
+    const before = panel.accountId;
+    listAccounts(panel);
+    if (panel.accountId === before) live.open();
+    else live.switched();
   };
   view.refresh.on('click', () => {
-    loadDevices((phrase) => view.announcer.text(say(phrase)));
+    reader.saying((phrase) => view.announcer.text(say(phrase)));
+    load();
   });
   view.sendNow.on('click', () => {
     act(panel, { action: 'send-now', accountId: panel.accountId }, (answer) => {
       tell(panel, sendPhrase(answer), answer.sending === true);
-      setTimeout(load, AFTER_SEND_MS);
     });
   });
   view.more.on('click', () => {
@@ -70,9 +114,9 @@ function createSidebar() {
     panel.openRows.clear();
     panel.overview = undefined;
     panel.status = undefined;
-    load();
+    live.switched();
   });
-  return { view, load, poll, panel };
+  return { view, load, live };
 }
 
 /** What add() set up, for remove() to undo. */
@@ -80,27 +124,12 @@ let added:
   | {
       readonly stop: () => void;
       readonly onDeploy: () => void;
+      readonly onResize: () => void;
       readonly style: JQuery;
     }
   | undefined;
 
-/**
- * Reads the status every STATUS_INTERVAL_MS while the tab is open (none
- * while it is hidden), waiting longer after each failure in a row.
- */
-function startPolling(sidebar: ReturnType<typeof createSidebar>): () => void {
-  let timer: number | undefined;
-  const tick = (): void => {
-    if (sidebar.view.content.is(':visible')) sidebar.poll();
-    timer = window.setTimeout(tick, nextDelay(sidebar.panel.failures));
-  };
-  timer = window.setTimeout(tick, STATUS_INTERVAL_MS);
-  return () => {
-    window.clearTimeout(timer);
-  };
-}
-
-/** Adds the tab, its action, its deploy listener and its timer, once. */
+/** Adds the tab, its action and its listeners, once. */
 function add(): void {
   if (added !== undefined) return;
   const sidebar = createSidebar();
@@ -112,7 +141,10 @@ function add(): void {
     iconClass: 'fa fa-home',
     content: sidebar.view.content,
     enableOnEdit: true,
-    onchange: sidebar.load,
+    // Called before the tab is shown: read once it is.
+    onchange: () => {
+      window.setTimeout(sidebar.load, 0);
+    },
   });
   RED.actions.add(ACTION_SHOW, () => {
     RED.sidebar.show(SIDEBAR_ID);
@@ -121,7 +153,10 @@ function add(): void {
     sidebar.load();
   };
   RED.events.on('deploy', onDeploy);
-  added = { stop: startPolling(sidebar), onDeploy, style };
+  // The sidebar was hidden or shown: subscribe only while it is shown.
+  const onResize = sidebar.live.sync;
+  RED.events.on('sidebar:resize', onResize);
+  added = { stop: sidebar.live.stop, onDeploy, onResize, style };
 }
 
 /** Undoes add(): the palette no longer has the account node. */
@@ -130,6 +165,7 @@ function remove(): void {
   RED.sidebar.removeTab(SIDEBAR_ID);
   RED.actions.remove(ACTION_SHOW);
   RED.events.off('deploy', added.onDeploy);
+  RED.events.off('sidebar:resize', added.onResize);
   added.stop();
   added.style.remove();
   added = undefined;

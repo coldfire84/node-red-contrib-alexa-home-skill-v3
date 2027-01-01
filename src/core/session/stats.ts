@@ -73,6 +73,36 @@ function answerTimes(times: readonly number[]): AnswerTimes | null {
   };
 }
 
+/** The stats, telling `changed` after each change. */
+export const watchStats = (
+  stats: SessionStats,
+  changed: () => void,
+): SessionStats => {
+  return {
+    connected: (isAgain) => {
+      stats.connected(isAgain);
+      changed();
+    },
+    disconnected: () => {
+      stats.disconnected();
+      changed();
+    },
+    routed: () => {
+      stats.routed();
+      changed();
+    },
+    answered: (handledMs) => {
+      stats.answered(handledMs);
+      changed();
+    },
+    timedOut: (count) => {
+      stats.timedOut(count);
+      changed();
+    },
+    read: () => stats.read(),
+  };
+};
+
 export function createSessionStats(clock: Clock): SessionStats {
   const since = clock.now();
   /** The last RECENT_ANSWERS times; `next` is where the next one goes. */

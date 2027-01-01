@@ -78,7 +78,10 @@ function setup(
     devices,
     platformRecord = ONLINE,
     states,
+    changed,
   }: {
+    /** Told what the Devices sidebar shows changed. */
+    readonly changed?: (what: 'status' | 'list') => void;
     /** The account's device list, when the test needs one. */
     readonly devices?: DeviceDirectory;
     /** A known state that outlives the session, as across a deploy. */
@@ -125,6 +128,7 @@ function setup(
     random: () => random.value,
     ...(devices === undefined ? {} : { devices }),
     ...(states === undefined ? {} : { states }),
+    ...(changed === undefined ? {} : { changed }),
     connectTransport: (plan, events) => {
       const transport: FakeTransport = {
         connected: false,
@@ -1765,7 +1769,8 @@ describe('command IDs', () => {
         },
       });
     }
-    expect(timers).toHaveLength(1);
+    // The forgetting of old IDs, and the end of the answer window.
+    expect(timers).toHaveLength(2);
     session.close();
     expect(timers).toHaveLength(0);
   });
@@ -2358,6 +2363,41 @@ describe('a connection that keeps being taken over', () => {
     expect(timers).toHaveLength(1);
     session.close();
     expect(timers).toHaveLength(0);
+  });
+});
+
+describe('what the Devices sidebar is told', () => {
+  it('tells connection, state and list changes, and which kind', () => {
+    const told: string[] = [];
+    const { session, connect } = setup(account, 'granted', 'now', {
+      states: createDeviceStates(),
+      changed: (what) => told.push(what),
+    });
+    session.register(member('a', '42'));
+    connect();
+    expect(told).toContain('status');
+    told.length = 0;
+    session.recordState('42', { power: 'ON' }, 1);
+    expect(told).toStrictEqual(['status']);
+    told.length = 0;
+    session.applyDeviceList([
+      { endpointId: '42', capabilities: ['PowerController'] },
+    ]);
+    expect(told).toContain('list');
+    told.length = 0;
+    session.clearKnownState();
+    session.forgetState('42');
+    session.reportState(
+      { messageId: 'r1', endpointId: '42', state: { power: 'ON' } },
+      'Lamp',
+    );
+    session.publishState(
+      { messageId: 'r2', endpointId: '42', state: { power: 'OFF' } },
+      'Lamp',
+    );
+    session.deregister('a');
+    expect(told.every((what) => what === 'status')).toBe(true);
+    expect(told.length).toBeGreaterThanOrEqual(5);
   });
 });
 
