@@ -229,6 +229,14 @@ describe('Google execution mapping', () => {
       {},
       'Google command "action.devices.commands.Dock" is not supported by this node',
     ],
+    ...['TemperatureRelative', 'BrightnessRelative', 'returnChannel'].map(
+      (command): [string, string, Record<string, unknown>, string] => [
+        `the command ${command}`,
+        command,
+        {},
+        `Google command "action.devices.commands.${command}" is not supported by this node`,
+      ],
+    ),
     [
       'params it cannot read',
       'BrightnessAbsolute',

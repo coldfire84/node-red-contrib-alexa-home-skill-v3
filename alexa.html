@@ -146,7 +146,9 @@
     <dt>payload <span class="property-type">various</span></dt>
     <dd>the command's value, for example <code>"ON"</code> or a brightness. Not set for commands without a value.</dd>
     <dt class="optional">temperatureScale <span class="property-type">string</span></dt>
-    <dd>for thermostat setpoints. <code>CELSIUS</code> or <code>FAHRENHEIT</code> from Alexa, always <code>CELSIUS</code> from Google.</dd>
+    <dd>for thermostat setpoints: the scale of <code>payload</code>, <code>CELSIUS</code> or
+      <code>FAHRENHEIT</code>. The service sends setpoints from Alexa and Google in the thermostat's own
+      scale.</dd>
     <dt class="optional">extraInfo <span class="property-type">object</span></dt>
     <dd>for Alexa commands, the device's cookie (extra details saved with the device).</dd>
     <dt class="optional">params <span class="property-type">object</span></dt>

@@ -219,6 +219,8 @@ export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}ThermostatSetMode`]: fields({ thermostatMode: optional(text) }),
   [`${GOOGLE}ThermostatTemperatureSetpoint`]: fields({
     thermostatTemperatureSetpoint: optional(anyNumber),
+    // The thermostat's own scale, which the service converts to (0.64 on).
+    temperatureScale: optional(oneOf(['CELSIUS', 'FAHRENHEIT'])),
   }),
   [`${GOOGLE}volumeRelative`]: fields({ relativeSteps: anyNumber }),
 };
