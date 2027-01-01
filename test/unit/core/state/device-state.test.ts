@@ -29,8 +29,20 @@ describe('createDeviceStates', () => {
     const states = createDeviceStates();
     states.recordState('42', { power: 'ON', brightness: 40 }, T0);
     expect(states.deviceState('42')).toStrictEqual({
-      power: { value: 'ON', sampledAt: T0, recorded: 1, isUnsent: true },
-      brightness: { value: 40, sampledAt: T0, recorded: 1, isUnsent: true },
+      power: {
+        value: 'ON',
+        sampledAt: T0,
+        recorded: 1,
+        isUnsent: true,
+        source: 'flow',
+      },
+      brightness: {
+        value: 40,
+        sampledAt: T0,
+        recorded: 1,
+        isUnsent: true,
+        source: 'flow',
+      },
     });
   });
 
@@ -39,8 +51,20 @@ describe('createDeviceStates', () => {
     states.recordState('42', { power: 'ON', brightness: 40 }, T0);
     states.recordState('42', { brightness: 50 }, LATER);
     expect(states.deviceState('42')).toStrictEqual({
-      power: { value: 'ON', sampledAt: T0, recorded: 1, isUnsent: true },
-      brightness: { value: 50, sampledAt: LATER, recorded: 2, isUnsent: true },
+      power: {
+        value: 'ON',
+        sampledAt: T0,
+        recorded: 1,
+        isUnsent: true,
+        source: 'flow',
+      },
+      brightness: {
+        value: 50,
+        sampledAt: LATER,
+        recorded: 2,
+        isUnsent: true,
+        source: 'flow',
+      },
     });
   });
 
@@ -53,6 +77,7 @@ describe('createDeviceStates', () => {
       sampledAt: LATER,
       recorded: 1,
       isUnsent: true,
+      source: 'flow',
     });
   });
 
@@ -196,5 +221,161 @@ describe('leaseStates', () => {
     const second = leaseStates(store);
     second.states.recordState('42', { brightness: 60 }, LATER);
     expect(store.deviceState('42')?.brightness?.value).toBe(60);
+  });
+});
+
+describe('applyList', () => {
+  /** A list entry, with the bridge details the service adds from 0.64. */
+  const listed = (
+    endpointId: string,
+    capabilities: readonly string[],
+    bridge?: Record<string, unknown>,
+  ) => ({
+    endpointId,
+    capabilities,
+    ...(bridge === undefined ? {} : { bridge }),
+  });
+  const LAMP = ['PowerController', 'BrightnessController'];
+  const THERMOSTAT = ['ThermostatController', 'TemperatureSensor'];
+
+  it("takes the service's stored values as restored, never as unsent", () => {
+    const states = createDeviceStates();
+    states.applyList([listed('42', LAMP, { state: { brightness: 50 } })]);
+    expect(states.deviceState('42')).toStrictEqual({
+      brightness: {
+        value: 50,
+        sampledAt: Number.NEGATIVE_INFINITY,
+        recorded: 0,
+        isUnsent: false,
+        source: 'restored',
+      },
+    });
+  });
+
+  it('never replaces a value the flow reported', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { brightness: 30 }, T0);
+    states.applyList([listed('42', LAMP, { state: { brightness: 50 } })]);
+    expect(states.deviceState('42')?.brightness).toMatchObject({
+      value: 30,
+      source: 'flow',
+    });
+  });
+
+  it('is replaced by the flow, whenever the flow sampled it', () => {
+    const states = createDeviceStates();
+    states.applyList([listed('42', LAMP, { state: { brightness: 50 } })]);
+    states.recordState('42', { brightness: 30 }, T0);
+    expect(states.deviceState('42')?.brightness).toMatchObject({
+      value: 30,
+      source: 'flow',
+    });
+  });
+
+  it("replaces restored values with the next list's, and drops those it no longer has", () => {
+    const states = createDeviceStates();
+    states.applyList([
+      listed('42', [...LAMP, 'PercentageController'], {
+        state: { brightness: 50, percentage: 10 },
+      }),
+    ]);
+    states.applyList([
+      listed('42', [...LAMP, 'PercentageController'], {
+        state: { brightness: 60 },
+      }),
+    ]);
+    const known = states.deviceState('42');
+    expect(known?.brightness?.value).toBe(60);
+    expect(known).not.toHaveProperty('percentage');
+  });
+
+  it('drops a device the list does not have, flow values included', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { power: 'ON' }, T0);
+    states.recordState('43', { power: 'ON' }, T0);
+    states.applyList([listed('043', LAMP)]);
+    expect(states.deviceState('42')).toBeUndefined();
+    expect(states.deviceState('43')?.power?.value).toBe('ON');
+  });
+
+  it("drops what the device's capabilities no longer cover", () => {
+    const states = createDeviceStates();
+    states.recordState('42', { power: 'ON', brightness: 40 }, T0);
+    states.applyList([listed('42', ['PowerController'])]);
+    expect(Object.keys(states.deviceState('42') ?? {})).toStrictEqual([
+      'power',
+    ]);
+  });
+
+  it('keeps everything of an entry that lists no capabilities', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { power: 'ON', brightness: 40 }, T0);
+    states.applyList([{ endpointId: '42' }]);
+    expect(Object.keys(states.deviceState('42') ?? {})).toStrictEqual([
+      'power',
+      'brightness',
+    ]);
+  });
+
+  it('drops the setpoint and temperature when the scale changes, flow values included', () => {
+    const states = createDeviceStates();
+    states.applyList([
+      listed('42', THERMOSTAT, { temperatureScale: 'CELSIUS' }),
+    ]);
+    states.recordState(
+      '42',
+      { thermostatSetPoint: 21, temperature: 20, thermostatMode: 'HEAT' },
+      T0,
+    );
+    states.applyList([
+      listed('42', THERMOSTAT, { temperatureScale: 'FAHRENHEIT' }),
+    ]);
+    expect(Object.keys(states.deviceState('42') ?? {})).toStrictEqual([
+      'thermostatMode',
+    ]);
+  });
+
+  it.each([
+    ['the first list', undefined, 'CELSIUS'],
+    ['an unchanged scale', 'CELSIUS', 'CELSIUS'],
+    ['a list without a scale', 'CELSIUS', undefined],
+  ])('keeps the setpoint for %s', (_label, before, after) => {
+    const states = createDeviceStates();
+    if (before !== undefined) {
+      states.applyList([
+        listed('42', THERMOSTAT, { temperatureScale: before }),
+      ]);
+    }
+    states.recordState('42', { thermostatSetPoint: 21 }, T0);
+    states.applyList([
+      listed(
+        '42',
+        THERMOSTAT,
+        after === undefined ? undefined : { temperatureScale: after },
+      ),
+    ]);
+    expect(states.deviceState('42')?.thermostatSetPoint?.value).toBe(21);
+  });
+
+  it('keeps no place for a listed device with nothing to keep', () => {
+    const states = createDeviceStates();
+    states.applyList([listed('42', LAMP)]);
+    expect(states.deviceState('42')).toBeUndefined();
+  });
+
+  it('does nothing with a value that is not a device list', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { power: 'ON' }, T0);
+    states.applyList({ error: 'not a list' });
+    expect(states.deviceState('42')?.power?.value).toBe('ON');
+  });
+
+  it('does nothing through a released lease', () => {
+    const store = createDeviceStates();
+    store.recordState('42', { power: 'ON' }, T0);
+    const lease = leaseStates(store);
+    lease.release();
+    lease.states.applyList([]);
+    expect(store.deviceState('42')?.power?.value).toBe('ON');
   });
 });

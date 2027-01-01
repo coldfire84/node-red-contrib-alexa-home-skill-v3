@@ -42,6 +42,16 @@ function capabilitiesFor(property: string): string[] {
     .map(([capability]) => capability);
 }
 
+/** Whether one of the capabilities covers the state property. */
+export function isCovered(
+  property: string,
+  capabilities: readonly string[],
+): boolean {
+  return capabilitiesFor(property).some((capability) =>
+    capabilities.includes(capability),
+  );
+}
+
 /**
  * The state properties in `names` that none of the capabilities covers,
  * each with the capabilities that would. Names that are not state
@@ -54,10 +64,7 @@ export function unsupportedProperties(
   const unsupported = [];
   for (const property of names) {
     const needed = capabilitiesFor(property);
-    if (needed.length === 0) continue;
-    if (needed.some((capability) => capabilities.includes(capability))) {
-      continue;
-    }
+    if (needed.length === 0 || isCovered(property, capabilities)) continue;
     unsupported.push({ property, neededOneOf: needed });
   }
   return unsupported;
@@ -92,6 +99,14 @@ function capabilityName(entry: unknown): string | undefined {
   return name;
 }
 
+/** The capability entries of one device list entry, if it has any. */
+function ownCapabilityEntries(device: unknown): unknown[] | undefined {
+  const capabilities = (
+    device as { readonly capabilities?: unknown } | null | undefined
+  )?.capabilities;
+  return Array.isArray(capabilities) ? capabilities : undefined;
+}
+
 /** The capability entries of a device in the device list, if it has any. */
 function capabilityEntries(
   devices: unknown,
@@ -103,10 +118,7 @@ function capabilityEntries(
       (entry as { readonly endpointId?: unknown } | null | undefined)
         ?.endpointId === endpointId,
   );
-  const capabilities = (
-    device as { readonly capabilities?: unknown } | undefined
-  )?.capabilities;
-  return Array.isArray(capabilities) ? capabilities : undefined;
+  return ownCapabilityEntries(device);
 }
 
 const isFiniteNumber = (value: unknown): value is number =>
@@ -155,7 +167,22 @@ export function deviceCapabilities(
   devices: unknown,
   endpointId: string,
 ): readonly string[] | undefined {
-  const capabilities = capabilityEntries(devices, endpointId);
+  return capabilityNames(capabilityEntries(devices, endpointId));
+}
+
+/**
+ * One device list entry's capabilities, or undefined when it has none
+ * listed (see deviceCapabilities).
+ */
+export function entryCapabilities(
+  device: unknown,
+): readonly string[] | undefined {
+  return capabilityNames(ownCapabilityEntries(device));
+}
+
+function capabilityNames(
+  capabilities: readonly unknown[] | undefined,
+): readonly string[] | undefined {
   if (capabilities === undefined) return undefined;
   const names = new Set<string>();
   for (const entry of capabilities.slice(0, MAX_CAPABILITIES)) {

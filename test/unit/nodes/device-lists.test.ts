@@ -462,11 +462,37 @@ describe('the account node at start', () => {
         password: 'secret',
       },
       expect.objectContaining({ warn: expect.any(Function) as unknown }),
+      expect.any(Function),
     );
     for (const close of closers) close(false, () => undefined);
     expect(untrack).toHaveBeenCalledWith('conf', sync, false);
     for (const close of closers) close(true, () => undefined);
     expect(untrack).toHaveBeenLastCalledWith('conf', sync, true);
+  });
+
+  it("brings the account's known state in line with each list it keeps", () => {
+    const sync = directory(false);
+    const track =
+      vi.fn<
+        (
+          account: unknown,
+          log: unknown,
+          received?: (devices: unknown) => void,
+        ) => typeof sync
+      >();
+    track.mockReturnValue(sync);
+    startAccount({}, track);
+    const states = vi.mocked(createAccountSession).mock.lastCall?.[0].states;
+    states?.recordState('42', { power: 'ON' }, 1);
+    track.mock.lastCall?.[2]?.([
+      {
+        endpointId: '43',
+        capabilities: ['BrightnessController'],
+        bridge: { state: { brightness: 50 } },
+      },
+    ]);
+    expect(states?.deviceState('42')).toBeUndefined();
+    expect(states?.deviceState('43')?.brightness?.value).toBe(50);
   });
 
   it.each([undefined, true, false])(

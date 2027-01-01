@@ -490,6 +490,29 @@ describe('device list and admin endpoints', () => {
     expect(response.body).toEqual([KITCHEN_LIGHT]);
   });
 
+  it("GET devices/:id and POST check-account leave out the devices' stored state", async () => {
+    setDevicesResponse(200, [
+      { ...KITCHEN_LIGHT, bridge: { state: { brightness: 50 } } },
+    ]);
+    await loadFlow([account(), commandNode(), out()]);
+    await tick();
+    const list = await admin.get('/alexa-smart-home-v3/devices/conf');
+    expect(list.body).toEqual([KITCHEN_LIGHT]);
+    const checked = await admin
+      .post('/alexa-smart-home-v3/check-account')
+      .send({
+        id: 'conf',
+        username: 'user',
+        password: '__PWRD__',
+        webapi: 'web.example',
+      });
+    expect(checked.body).toEqual({
+      ok: true,
+      count: 1,
+      devices: [KITCHEN_LIGHT],
+    });
+  });
+
   it('GET devices/:id is 404 for an unknown account', async () => {
     await loadFlow([account(), commandNode(), out()]);
     const response = await admin.get('/alexa-smart-home-v3/devices/nope');

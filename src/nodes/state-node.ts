@@ -47,6 +47,15 @@ function knownValues(
   );
 }
 
+/** Whether the device's known value of a property came from the service. */
+const isRestoredValue = (
+  account: AccountNode | undefined,
+  device: unknown,
+  property: string,
+): boolean =>
+  account?.session.deviceState(String(device))?.[property]?.source ===
+  'restored';
+
 /** What the node keeps for one device it reports. */
 interface DeviceInput {
   readonly name: unknown;
@@ -86,6 +95,7 @@ function reporter(
     handleStateInput(message, {
       ...input,
       known: () => knownValues(account, device),
+      isRestored: (property) => isRestoredValue(account, device, property),
       log: (text) => {
         node.debug(text);
       },

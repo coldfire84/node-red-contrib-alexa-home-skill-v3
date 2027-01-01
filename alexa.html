@@ -294,6 +294,11 @@ volumeDelta          -100 to 100
      property has one (for example <code>percentageDelta</code>) and otherwise nothing. Send the
      device's state once to set it. Commands with no state, such as <code>Play</code>,
      <code>Stop</code>, <code>ChangeChannel</code> or <code>Activate</code>, are ignored.</p>
+  <p>The last state of each device is kept in Node-RED's memory, so a deploy does not lose it. After
+     Node-RED starts, the node begins from the last state the service holds for each device, once the
+     account's device list has loaded, a few seconds after the start. That state is only a starting
+     point for relative commands: it is never sent back on its own, and your flow's next report
+     replaces it. Nothing is written to disk.</p>
   <p>Google sends <code>SetThermostatMode</code> with <code>"ON"</code> to restore the thermostat's
      previous mode. The node does not know that mode, so it sends nothing and warns once. Send the
      mode the device is in now, for example <code>{ "thermostatMode": "HEAT" }</code>.</p>

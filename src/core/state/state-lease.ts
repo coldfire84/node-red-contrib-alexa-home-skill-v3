@@ -31,6 +31,7 @@ export function leaseStates(store: DeviceStates): StateLease {
       forgetState: whileHeld(store.forgetState),
       markSent: whileHeld(store.markSent),
       recordings: store.recordings,
+      applyList: whileHeld(store.applyList),
     },
     release() {
       isReleased = true;

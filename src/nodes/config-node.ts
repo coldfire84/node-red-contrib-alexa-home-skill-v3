@@ -148,6 +148,13 @@ const deviceListAccount = (node: AccountNode) => ({
   password: node.password,
 });
 
+/** The account a known state store holds (state-stores.ts). */
+const storeAccount = (node: AccountNode) => ({
+  mqttHost: node.mqttserver,
+  webApiHost: node.webapiurl,
+  username: node.username,
+});
+
 export function registerConfigNode(
   red: NodeAPI,
   services: ConfigNodeServices,
@@ -166,12 +173,14 @@ export function registerConfigNode(
     const node = this as AccountNode;
     readSettings(node, definition);
     const log = nodeLogger(node);
-    const lease = stateStores.lease(node.id, {
-      mqttHost: node.mqttserver,
-      webApiHost: node.webapiurl,
-      username: node.username,
-    });
-    const directory = services.deviceLists.track(deviceListAccount(node), log);
+    const lease = stateStores.lease(node.id, storeAccount(node));
+    // Each list brings the known state in line with the account, and gives
+    // back the service's stored state after a start.
+    const directory = services.deviceLists.track(
+      deviceListAccount(node),
+      log,
+      lease.states.applyList,
+    );
     const session = createAccountSession({
       account: {
         username: node.username,

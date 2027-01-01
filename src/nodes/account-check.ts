@@ -37,6 +37,8 @@
  */
 import { createHmac, randomBytes } from 'node:crypto';
 
+import { withoutBridgeDetails } from '../core/state/restore.js';
+
 import type { DeviceLists } from './device-lists.js';
 
 /** Node-RED's stand-in for a stored password in the editor (4.1 and 5). */
@@ -330,7 +332,8 @@ function answer(result: Fetched, host: string): CheckAnswer {
         body: {
           ok: true,
           count: result.devices.length,
-          devices: result.devices as unknown[],
+          // The stored state stays in Node-RED.
+          devices: withoutBridgeDetails(result.devices) as unknown[],
         },
       }
     : failure(

@@ -227,6 +227,7 @@ describe('device state', () => {
         sampledAt: receivedAt,
         recorded: 1,
         isUnsent: false,
+        source: 'flow',
       },
     });
     await settle();
@@ -237,12 +238,14 @@ describe('device state', () => {
         sampledAt: receivedAt,
         recorded: 1,
         isUnsent: false,
+        source: 'flow',
       },
       power: {
         value: 'ON',
         sampledAt: receivedAt + SETTLE_MS,
         recorded: 2,
         isUnsent: false,
+        source: 'flow',
       },
     });
   });
@@ -906,6 +909,14 @@ describe('device from message', () => {
   });
 });
 
+/** The brightness of each state message sent, in order. */
+const brightness = (client: FakeMqttClient): unknown[] =>
+  statePublishes(client).map(
+    ({ message }) =>
+      (message as { payload: { state: { brightness?: unknown } } }).payload
+        .state.brightness,
+  );
+
 describe('known state across deploys', () => {
   const flow = (name = 'before') => [
     account({ name }),
@@ -922,13 +933,6 @@ describe('known state across deploys', () => {
     message.directive.header.messageId = messageId;
     return message;
   };
-
-  const brightness = (client: FakeMqttClient): unknown[] =>
-    statePublishes(client).map(
-      ({ message }) =>
-        (message as { payload: { state: { brightness?: unknown } } }).payload
-          .state.brightness,
-    );
 
   /** Reports brightness 50, then deploys; returns the new connected client. */
   async function reportThenDeploy(
@@ -1011,6 +1015,55 @@ describe('known state across deploys', () => {
     expect(second.published.map(({ topic }) => topic)).toEqual([
       'response/user/42',
     ]);
+  });
+});
+
+describe('known state after a restart', () => {
+  const LAMP = discoveryEndpoint(DEVICE, 'Kitchen Light', [
+    'PowerController',
+    'BrightnessController',
+  ]);
+  const flow = [commandNode({ wires: [['state']] }), stateNode(), out()];
+
+  const adjust = (client: FakeMqttClient): void => {
+    client.deliver(
+      'command/user/42',
+      alexaDirective('AdjustBrightness', { brightnessDelta: 10 }),
+    );
+  };
+
+  it("starts a relative command from the service's stored value once the device list has loaded", async () => {
+    setDevicesResponse(200, [
+      { ...LAMP, bridge: { state: { brightness: 50 } } },
+    ]);
+    const { client, state } = await loadWithDeviceList(flow);
+    const debug = vi.spyOn(state, 'debug');
+    await vi.advanceTimersByTimeAsync(RECOVERY_WAIT_MS);
+    // The stored value is not sent on its own.
+    expect(brightness(client)).toEqual([]);
+    adjust(client);
+    await settle();
+    expect(brightness(client)).toEqual([60]);
+    const logged = debug.mock.calls.map(([text]) => String(text));
+    expect(logged).toContain(
+      "Kitchen Light state node: AdjustBrightness starting from the service's stored brightness: the flow has not reported it since Node-RED started.",
+    );
+  });
+
+  it('reports nothing when the service sends no stored state (before web 0.64)', async () => {
+    setDevicesResponse(200, [LAMP]);
+    const { client } = await loadWithDeviceList(flow);
+    adjust(client);
+    await settle();
+    expect(brightness(client)).toEqual([]);
+  });
+
+  it('reports nothing while the device list has not loaded', async () => {
+    setDevicesResponse(500, 'unavailable');
+    const { client } = await loadWithDeviceList(flow);
+    adjust(client);
+    await settle();
+    expect(brightness(client)).toEqual([]);
   });
 });
 

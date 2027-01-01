@@ -12,9 +12,11 @@
  * another request gets a 429 at once. The editor sends one or two at a
  * time per open dialog, so 16 leaves room for several editors, while
  * bounding the answers being written to 16 device lists.
- * Request bodies are never logged.
+ * Request bodies are never logged, and the devices' stored state (the
+ * list's bridge details) never reaches the browser.
  */
 import { codedError } from '../core/errors.js';
+import { withoutBridgeDetails } from '../core/state/restore.js';
 
 import { createAccountCheck } from './account-check.js';
 import { findAccount } from './config-node.js';
@@ -173,7 +175,8 @@ export function registerAdminRoutes(
             ? undefined
             : await deviceLists.load(id);
         if (devices) {
-          response.send(devices);
+          // The stored state stays in Node-RED: the editor has no use for it.
+          response.send(withoutBridgeDetails(devices));
         } else {
           response.status(HTTP_NOT_FOUND).send();
         }

@@ -48,6 +48,11 @@ export interface StateInputDependencies {
   readonly memory: StateMemory;
   /** The device's known property values, for relative commands. */
   readonly known: () => KnownState;
+  /**
+   * Whether a known value is the service's stored one (restored after a
+   * start) rather than one the flow reported.
+   */
+  readonly isRestored?: (property: string) => boolean;
   readonly log: (message: string) => void;
   readonly warn: (message: string) => void;
   /**
@@ -84,6 +89,13 @@ function applyCommand(message: Message, deps: StateInputDependencies): boolean {
   );
   if (reading.kind === 'state') {
     message.payload = { state: reading.state };
+    const from = reading.startedFrom;
+    if (from !== undefined && deps.isRestored?.(from) === true) {
+      // No value: readings stay out of the log.
+      deps.log(
+        `${prefix}${String(message.command)} starting from the service's stored ${from}: the flow has not reported it since Node-RED started.`,
+      );
+    }
   } else if (reading.kind === 'stateless') {
     deps.log(
       `${prefix}'stateless' command received, dropping message (expected for specific commands).`,

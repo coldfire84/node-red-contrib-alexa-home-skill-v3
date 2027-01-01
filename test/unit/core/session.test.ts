@@ -1068,7 +1068,13 @@ describe('device state', () => {
     const { session, transports } = setup();
     session.recordState('42', { power: 'ON', volumeDelta: 5 }, 1_000);
     expect(session.deviceState('42')).toStrictEqual({
-      power: { value: 'ON', sampledAt: 1_000, recorded: 1, isUnsent: true },
+      power: {
+        value: 'ON',
+        sampledAt: 1_000,
+        recorded: 1,
+        isUnsent: true,
+        source: 'flow',
+      },
     });
     expect(session.deviceState('43')).toBeUndefined();
     expect(transports).toHaveLength(0);
@@ -1868,6 +1874,28 @@ describe('known state carried over a deploy', () => {
       'Lamp',
     );
     expect(store.deviceState('42')?.brightness?.isUnsent).toBe(false);
+  });
+
+  it("never sends a value restored from the service's device list", () => {
+    const store = createDeviceStates();
+    store.applyList([
+      {
+        endpointId: '42',
+        capabilities: ['BrightnessController'],
+        bridge: { state: { brightness: 50 } },
+      },
+    ]);
+    const { session, connect, timers } = setup(account, 'granted', 'now', {
+      states: store,
+    });
+    session.register(member('a', '42'));
+    const transport = connect();
+    for (const run of timers.splice(0)) run();
+    transport.connected = false;
+    transport.events.onOffline();
+    connect();
+    for (const run of timers.splice(0)) run();
+    expect(states(transport)).toStrictEqual([]);
   });
 
   it('keeps a value unsent while it is not connected', () => {

@@ -1,7 +1,10 @@
 import { MQTT_STATE_PROPERTIES } from '../../../../src/protocol/constants.js';
 import { describe, expect, it } from 'vitest';
 
-import { commandToState } from '../../../../src/core/state/command-to-state.js';
+import {
+  commandToState,
+  RESTORABLE_PROPERTIES,
+} from '../../../../src/core/state/command-to-state.js';
 
 describe('commandToState', () => {
   it.each([
@@ -94,7 +97,20 @@ describe('commandToState', () => {
       expect(commandToState(command, payload, known)).toStrictEqual({
         kind: 'state',
         state,
+        // The known property the change was added to.
+        startedFrom: Object.keys(known)[0],
       });
+    });
+
+    it('starts each relative command from a property kept across restarts', () => {
+      expect(RESTORABLE_PROPERTIES).toStrictEqual([
+        'brightness',
+        'colorTemperature',
+        'percentage',
+        'rangeValue',
+        'thermostatSetPoint',
+        'volume',
+      ]);
     });
 
     it.each([
@@ -283,7 +299,11 @@ describe('commandToState: AdjustRangeValue within the device range', () => {
           // Malformed limits too, as a list could give them
           range as unknown as Parameters<typeof commandToState>[3],
         ),
-      ).toStrictEqual({ kind: 'state', state: { rangeValue } });
+      ).toStrictEqual({
+        kind: 'state',
+        state: { rangeValue },
+        startedFrom: 'rangeValue',
+      });
     },
   );
 
@@ -298,7 +318,11 @@ describe('commandToState: AdjustRangeValue within the device range', () => {
           max: 10,
         },
       ),
-    ).toStrictEqual({ kind: 'state', state: { brightness: 90 } });
+    ).toStrictEqual({
+      kind: 'state',
+      state: { brightness: 90 },
+      startedFrom: 'brightness',
+    });
   });
 });
 
@@ -321,7 +345,11 @@ describe('commandToState: payload details', () => {
       commandToState('IncreaseColorTemperature', 'IncreaseColorTemperature', {
         colorTemperature: 2700.4,
       }),
-    ).toEqual({ kind: 'state', state: { colorTemperature: 3200 } });
+    ).toEqual({
+      kind: 'state',
+      state: { colorTemperature: 3200 },
+      startedFrom: 'colorTemperature',
+    });
   });
 
   it('matches a command given as an object by its string form', () => {
