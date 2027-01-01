@@ -108,7 +108,7 @@ function setUp(
 
 describe('Devices sidebar routes', () => {
   it('answers the overview with the whitelisted fields only, and no-store', async () => {
-    const { overview } = setUp();
+    const { overview, status } = setUp();
     const answer = await overview('a');
     expect(answer).toStrictEqual({
       status: 200,
@@ -126,12 +126,19 @@ describe('Devices sidebar routes', () => {
         stats: STATS,
         // By name.
         devices: [
-          { endpointId: '13', name: 'Lock', type: '', takesCommands: true },
+          {
+            endpointId: '13',
+            name: 'Lock',
+            type: '',
+            takesCommands: true,
+            temperatureScale: null,
+          },
           {
             endpointId: '12',
             name: 'Porch light',
             type: 'LIGHT',
             takesCommands: true,
+            temperatureScale: null,
           },
         ],
         kept: [
@@ -141,15 +148,18 @@ describe('Devices sidebar routes', () => {
             lastReportAt: 100,
             waiting: 2,
             fromServiceOnly: false,
+            values: { brightness: 40, lock: 'UNLOCKED' },
           },
         ],
         missing: ['c9'],
       },
     });
     const text = JSON.stringify(answer);
-    for (const canary of [PASSWORD, READING, 'UNLOCKED', 'porch']) {
+    for (const canary of [PASSWORD, READING, 'porch']) {
       expect(text).not.toContain(canary);
     }
+    // The values go only in the overview, never in the status.
+    expect(JSON.stringify(await status('a'))).not.toContain('UNLOCKED');
   });
 
   it('says which devices take commands, from their capabilities', async () => {

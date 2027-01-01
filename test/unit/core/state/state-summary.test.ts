@@ -1,4 +1,3 @@
-import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { createDeviceStates } from '../../../../src/core/state/device-state.js';
@@ -17,6 +16,7 @@ describe('summariseStates', () => {
         lastReportAt: 250,
         waiting: 2,
         fromServiceOnly: false,
+        values: { brightness: 40, lock: 'UNLOCKED', power: 'ON' },
       },
     ]);
   });
@@ -37,6 +37,7 @@ describe('summariseStates', () => {
         lastReportAt: null,
         waiting: 0,
         fromServiceOnly: true,
+        values: { brightness: 50, colorTemperature: 2700 },
       },
     ]);
   });
@@ -58,6 +59,8 @@ describe('summariseStates', () => {
         lastReportAt: 900,
         waiting: 1,
         fromServiceOnly: false,
+        // The flow's values only, once it reported any.
+        values: { power: 'OFF' },
       },
     ]);
   });
@@ -75,16 +78,13 @@ describe('summariseStates', () => {
     expect(summariseStates(createDeviceStates())).toStrictEqual([]);
   });
 
-  it('never gives out a value', async () => {
-    await fc.assert(
-      fc.property(
-        fc.string({ minLength: 6 }).map((text) => `canary-${text}`),
-        (canary) => {
-          const states = createDeviceStates();
-          states.recordState('42', { input: canary, mode: canary }, 1);
-          expect(JSON.stringify(summariseStates(states))).not.toContain(canary);
-        },
-      ),
-    );
+  it('gives out only text, numbers and true or false', () => {
+    const states = createDeviceStates();
+    states.recordState('42', { input: 'HDMI 1', mute: true, volume: 20 }, 1);
+    states.recordState('43', { input: { nested: 'no' } }, 1);
+    expect(summariseStates(states).map(({ values }) => values)).toStrictEqual([
+      { input: 'HDMI 1', mute: true, volume: 20 },
+      {},
+    ]);
   });
 });

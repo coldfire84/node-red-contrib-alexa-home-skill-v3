@@ -1,14 +1,13 @@
 /**
- * What the Devices sidebar reads of one deployed account. The status (GET
- * status/:id, read every 30 s while the sidebar is open) is small: the
- * connection, when the device list arrived or last failed to, counts, and
- * the stats kept since Node-RED started. The overview (GET overview/:id,
- * read when the sidebar opens, on Refresh and when the status shows a
- * change) adds the devices on the list and what is kept of their state, as
- * names, times and counts, at most MAX_DEVICE_ROWS of each. Of each list
- * entry only its endpoint ID, name, first display category and whether it
- * takes commands leave the runtime: never its capabilities, cookie or the
- * service's stored state.
+ * What the Devices sidebar reads of one deployed account, when the account
+ * signals a change. The status (GET status/:id) is small: the connection,
+ * when the device list arrived or last failed to, counts, and the stats
+ * kept since Node-RED started. The overview (GET overview/:id) adds the
+ * devices on the list and their known state, values included (the flow's,
+ * else the service's), at most MAX_DEVICE_ROWS of each. Of each list
+ * entry only its endpoint ID, name, first display category, temperature
+ * scale and whether it takes commands leave the runtime: never its
+ * capabilities or cookie.
  * Times are the runtime clock's, with `now` from the same clock, so the
  * editor can say "4 min ago" without trusting the browser's clock. Pure.
  */
@@ -17,6 +16,7 @@ import {
   entryCapabilities,
   takesCommands,
 } from '../core/state/capabilities.js';
+import { readBridge } from '../core/state/restore.js';
 import type { KeptSummary } from '../core/state/state-summary.js';
 
 /** The most devices, and kept states, one overview lists. */
@@ -30,6 +30,8 @@ interface OverviewDevice {
   readonly type: string;
   /** False for a device that only reports, such as a sensor. */
   readonly takesCommands: boolean;
+  /** CELSIUS or FAHRENHEIT, for a device with a temperature; else null. */
+  readonly temperatureScale: string | null;
 }
 
 export interface DevicesStatus extends Omit<
@@ -79,6 +81,7 @@ function overviewDevices(list: unknown): OverviewDevice[] {
         name: asText(entry.friendlyName),
         type,
         takesCommands: takesCommands(entryCapabilities(entry)),
+        temperatureScale: readBridge(entry).temperatureScale ?? null,
       },
     ];
   });

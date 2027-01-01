@@ -2860,7 +2860,7 @@ describe('Send now, Clear and the overview', () => {
     expect(session.overview().missing).toStrictEqual(['gone']);
   });
 
-  it('gives an overview of the connection, the list and what is kept, without values', () => {
+  it('gives an overview of the connection, the list and what is kept', () => {
     const devices: DeviceDirectory = {
       announced: () => undefined,
       disconnected: () => undefined,
@@ -2883,6 +2883,7 @@ describe('Send now, Clear and the overview', () => {
           lastReportAt: 7,
           waiting: 1,
           fromServiceOnly: false,
+          values: { lock: 'UNLOCKED', power: 'ON' },
         },
         {
           endpointId: '2',
@@ -2890,6 +2891,7 @@ describe('Send now, Clear and the overview', () => {
           lastReportAt: 1,
           waiting: 0,
           fromServiceOnly: false,
+          values: { power: 'ON' },
         },
         {
           endpointId: '3',
@@ -2897,10 +2899,10 @@ describe('Send now, Clear and the overview', () => {
           lastReportAt: 1,
           waiting: 0,
           fromServiceOnly: false,
+          values: { power: 'ON' },
         },
       ],
     });
-    expect(JSON.stringify(session.overview())).not.toContain('UNLOCKED');
   });
 
   it.each([
