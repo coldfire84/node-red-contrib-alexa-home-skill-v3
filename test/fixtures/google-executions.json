@@ -1005,5 +1005,622 @@
       "command": "AdjustVolume",
       "payload": -2
     }
+  },
+  {
+    "label": "BrightnessRelative (percent)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": 20
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": 20
+    }
+  },
+  {
+    "label": "BrightnessRelative (negative percent, dimmer)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": -30
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": -30
+    }
+  },
+  {
+    "label": "BrightnessRelative (zero percent)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": 0
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": 0
+    }
+  },
+  {
+    "label": "BrightnessRelative (percent above 100, clamped)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": 150
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": 100
+    }
+  },
+  {
+    "label": "BrightnessRelative (percent below -100, clamped)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": -150
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": -100
+    }
+  },
+  {
+    "label": "BrightnessRelative (fractional percent)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": 2.5
+            }
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "BrightnessRelative (weight)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativeWeight": 2
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": 20
+    }
+  },
+  {
+    "label": "BrightnessRelative (negative weight)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativeWeight": -1
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": -10
+    }
+  },
+  {
+    "label": "BrightnessRelative (weight above 5, clamped)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativeWeight": 8
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": 50
+    }
+  },
+  {
+    "label": "BrightnessRelative (weight below -5, clamped)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativeWeight": -9
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": -50
+    }
+  },
+  {
+    "label": "BrightnessRelative (fractional weight)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativeWeight": 1.5
+            }
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "BrightnessRelative (percent and weight: percent wins)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": 15,
+              "brightnessRelativeWeight": 3
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustBrightness",
+      "payload": 15
+    }
+  },
+  {
+    "label": "BrightnessRelative (fractional percent with a valid weight)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {
+              "brightnessRelativePercent": 2.5,
+              "brightnessRelativeWeight": 3
+            }
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "BrightnessRelative (no params)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.BrightnessRelative",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "TemperatureRelative (degrees, no scale)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeDegree": 1.5
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": 1.5,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "TemperatureRelative (degrees, Fahrenheit)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeDegree": -2,
+              "temperatureScale": "FAHRENHEIT"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": -2,
+      "temperatureScale": "FAHRENHEIT"
+    }
+  },
+  {
+    "label": "TemperatureRelative (zero degrees)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeDegree": 0
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": 0,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "TemperatureRelative (weight, Celsius)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeWeight": 2,
+              "temperatureScale": "CELSIUS"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": 2,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "TemperatureRelative (weight, Fahrenheit)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeWeight": 2,
+              "temperatureScale": "FAHRENHEIT"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": 4,
+      "temperatureScale": "FAHRENHEIT"
+    }
+  },
+  {
+    "label": "TemperatureRelative (negative weight, no scale)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeWeight": -1
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": -1,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "TemperatureRelative (weight above 5, clamped)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeWeight": 7,
+              "temperatureScale": "FAHRENHEIT"
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": 10,
+      "temperatureScale": "FAHRENHEIT"
+    }
+  },
+  {
+    "label": "TemperatureRelative (fractional weight)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeWeight": 0.5
+            }
+          }
+        ]
+      }
+    },
+    "expected": null
+  },
+  {
+    "label": "TemperatureRelative (degrees and weight: degrees win)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {
+              "thermostatTemperatureRelativeDegree": 0.5,
+              "thermostatTemperatureRelativeWeight": 3
+            }
+          }
+        ]
+      }
+    },
+    "expected": {
+      "command": "AdjustTargetTemperature",
+      "payload": 0.5,
+      "temperatureScale": "CELSIUS"
+    }
+  },
+  {
+    "label": "TemperatureRelative (no params)",
+    "message": {
+      "requestId": "req-1",
+      "id": "42",
+      "execution": {
+        "devices": [
+          {
+            "id": "42"
+          }
+        ],
+        "execution": [
+          {
+            "command": "action.devices.commands.TemperatureRelative",
+            "params": {}
+          }
+        ]
+      }
+    },
+    "expected": null
   }
 ]

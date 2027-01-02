@@ -106,6 +106,10 @@ describe('response/ messages', () => {
     await tick();
     capture('auto-acknowledge a Google execution (messageId is the requestId)');
 
+    client.deliver('command/user/42', googleExecution('Dock', {}));
+    await tick();
+    capture('answer a Google command the add-in cannot read');
+
     const resp = helper.getNode('resp');
     for (const acknowledge of [true, false, 'yes']) {
       resp.receive({

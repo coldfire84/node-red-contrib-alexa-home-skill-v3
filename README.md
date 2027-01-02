@@ -6,6 +6,12 @@ You set up your devices on the hosted service at [red.cb-net.co.uk](https://red.
 
 The service is free to use.
 
+## New in 0.6.1
+
+- **A Smart home sidebar.** For each account it shows whether the bridge is connected and the service available, the devices in use on this bridge and the rest under **Not on this bridge**, the nodes that use each device, and when its state was last reported. **Problems** lists only what needs a fix. **Details** counts commands and times answers since Node-RED started. **Send now** sends the last known state again; **Clear**, under **More**, forgets it until your flows report again.
+- **"device not found"** shows on a node whose device is no longer on the account.
+- **Google "brighter", "dimmer", "warmer" and "cooler"** reach your flow as `AdjustBrightness` and `AdjustTargetTemperature`, for devices that do not report state, once the service sends them.
+
 ## New in 0.6
 
 - **Humidity.** Send `humidity` to the state node for temperature sensors and thermostats.
@@ -64,6 +70,26 @@ npm install node-red-contrib-alexa-smart-home
 
 Each node's help in the editor lists every property.
 
+## Smart home sidebar
+
+The **Smart home** sidebar shows what is happening on your bridge: whether it is connected, which devices it serves and what needs fixing. Open it from the sidebar's list of tabs, where it is called **Smart home**.
+
+<img src="docs/images/sidebar.png" alt="The Smart home sidebar: the connection summary, then each device on this bridge with its mark, state and the age of its last report" width="300">
+
+- **Green**: your flows reported the device since Node-RED started. The line below shows its state, such as "On · 80 %".
+- **Grey**: your flows have not reported it since Node-RED started. The line below shows the last state the service holds, marked "from the service".
+- **Amber**: a problem, with its reason below, such as "No command node".
+
+Devices with a node on this bridge come first. The rest of the account's devices are under **Not on this bridge**. Click a device to show its node on the canvas; a device with a command node and a state node has a link to each. **Problems** lists only what needs a fix, and nodes whose device is not on the account.
+
+<img src="docs/images/sidebar-problems.png" alt="The Problems filter: a node whose device is not on the account, and a device with no command node" width="300">
+
+**Send now** sends the last state your flows reported for each device again. **Clear**, under the **More actions** button, forgets it until your flows report again. **Details** shows the connection, reconnects, the device list, commands and answer times.
+
+<img src="docs/images/sidebar-details.png" alt="Details: connected since, reconnects, the device list, commands, answer time and updates waiting" width="300">
+
+Everything in the sidebar is read from this Node-RED. The bridge counts the figures itself, in Node-RED's memory: they start again when Node-RED restarts and are not sent to the service. Only the device list and the service's last known state come from the service. The sidebar updates when something changes, without asking Node-RED on a timer.
+
 ## Account settings
 
 - **Username** and **Password**: your login for the service.
@@ -86,6 +112,8 @@ Install 0.5 and restart Node-RED. Your flows, settings and credentials stay as t
 - **"taken over"**: another Node-RED with the same install ID is using the account, usually a copy of this user directory. Stop the copy you do not want. To run both, stop the copy, delete `.alexa-smart-home-installs.json` in its user directory and start it again. Both will then receive every command.
 - **Alexa says a device is not responding** while **Auto Acknowledge** is off: the response node must answer within 1 second. It logs a warning when an answer is late.
 - **The app shows the wrong state**: look for a warning from the state node. It names each property it did not send and why.
+- **A node shows "device not found"**: the device was deleted or renamed on the service, or belongs to another account. Open the node and choose another device, or delete the node. The Smart home sidebar counts these nodes above its list, with **Show node** to find them.
+- **Alexa or Google shows an old state**: open the Smart home sidebar and press **Send now**. It sends the last state your flows reported for each device. It can be pressed again 30 s after it starts sending.
 
 For more detail, set Node-RED's log level to `debug`. The [troubleshooting help](https://red.cb-net.co.uk/help/troubleshoot) covers problems on the service side.
 
@@ -95,11 +123,15 @@ Lights (on and off, brightness, colour, white temperature), plugs and switches, 
 
 ## Security
 
+The Smart home sidebar shows device names, their last known state, times and counts. Its counts are kept in Node-RED's memory only, start again when Node-RED restarts and are never sent anywhere. Reading it needs read permission on the account node: anyone with it can see the state of every device on the account. Node-RED tells open editors only that an account changed, with no names or values, and the sidebar then reads the details with that permission; **Send now** and **Clear** need write permission. Without `adminAuth` in Node-RED's settings, anyone who can reach the editor can use them, as they can deploy, so set up [adminAuth](https://nodered.org/docs/user-guide/runtime/securing-node-red) if others can reach it.
+
 To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+An answer on `response/` may carry an optional `reason`: `"unsupported"` when the add-in could not read the command. Services that do not know the field ignore it.
 
 ## Licence
 

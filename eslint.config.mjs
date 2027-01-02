@@ -177,6 +177,20 @@ export default tseslint.config(
     },
   },
   {
+    // The Devices sidebar's parts are scripts, joined into one function by
+    // scripts/build.mjs: a name one part declares is used by another, so
+    // only unused locals are errors here. test/devices-sidebar.test.ts
+    // checks that every top-level name is used somewhere.
+    files: ['src/editor/devices-sidebar/**/*.ts'],
+    languageOptions: { sourceType: 'script' },
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { vars: 'local' }],
+      // The build wraps the joined parts in one function; the test checks
+      // the built script is wrapped.
+      'no-implicit-globals': 'off',
+    },
+  },
+  {
     // Tests: a describe() callback is a container, not a function to keep
     // short, and literal expected values are the specification.
     files: ['test/**/*.ts'],

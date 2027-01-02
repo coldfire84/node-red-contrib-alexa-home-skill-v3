@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.1
+
+Google's relative brightness and temperature commands need a later service update to be sent. The rest works with the service's 0.64 update.
+
+### Added
+
+- **A Smart home sidebar in the editor.** For each account:
+  - A summary says whether the bridge is connected, and for how long, whether the service is available, and how many commands came in since Node-RED started. **Details** adds reconnects, the device list's age, answer times (median and slowest of the last 50 answered commands), commands with no answer in time and updates waiting to be sent.
+  - Devices in use on this bridge are listed by name, one line each, with the age of their last report and their state below, such as "On · 80 %" or "20.5 °C · Heat to 21 °C". A green mark means your flows reported the device since Node-RED started; grey means they have not, and the state shown is the service's, marked "from the service"; amber is a problem, with its reason in place of the state. Clicking a device shows its node on the canvas; a device with a command node and a state node has a link to each. The rest of the account's devices are under **Not on this bridge**, closed by default.
+  - Nodes whose device is not on the account are counted above the list, with **Show node** to find them. A failed connection or device list read is shown there too.
+  - **Problems** lists only devices and nodes that need a fix.
+  - The counts are kept in memory only, for each account, across deploys; they start again when Node-RED restarts and go when the account node is removed. The sidebar reads nothing on a timer: while it is open, Node-RED tells it when the account's status or device list changed, at most once every 2 s and without any figures, and it then reads them through the routes that need the account's read permission. It also reads on opening, on Refresh and after the editor reconnects. A command not answered in time is counted when its wait ends.
+  - Reading it needs read permission on the account node, and shows the state of every device on the account. It works with the keyboard and screen readers.
+- **Send now** in the sidebar sends the last state your flows reported for each device on the account, kept across deploys too, for when Alexa or Google shows an old state. It can be pressed again 30 s after it starts sending. Values picked up from the service are never sent.
+- **Clear**, under **More** in the sidebar, forgets the account's kept state. Until your flows report again, relative commands start from the state the service holds, once the next device list loads. Send now and Clear need write permission on the account node.
+- A command or state node whose device is not on the account's device list shows **device not found**, also when the list is empty. Connection problems still show first.
+- Google's "brighter", "dimmer", "warmer" and "cooler" for devices that do not report state reach your flow: `BrightnessRelative` as `AdjustBrightness` and `TemperatureRelative` as `AdjustTargetTemperature`, with `msg.temperatureScale`. A payload the node cannot read is answered as not supported.
+
+### Changed
+
+- When the add-in answers a command as not supported, because it cannot read it, the answer says so with `reason: "unsupported"`. Services that do not know the field ignore it, so Alexa and Google answer as before.
+
 ## 0.6.0
 
 Some of these changes need the service's 0.64 update, as noted. With an earlier service the add-in works as 0.5.1 did for those.

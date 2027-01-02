@@ -1,114 +1,43 @@
-import { EventEmitter } from 'node:events';
-
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   MAX_IN_FLIGHT,
   registerAdminRoutes,
 } from '../../../src/nodes/admin-routes.js';
-import type { DeviceLists } from '../../../src/nodes/device-lists.js';
-import type { NodeAPI } from '../../../src/nodes/red-ports.js';
-
-type Handler = (
-  request: unknown,
-  response: unknown,
-  next: () => void,
-) => unknown;
+import {
+  JSON_TYPE,
+  call,
+  deployed,
+  fakeRed,
+  lists,
+  open,
+} from '../../helpers/admin-routes.js';
 
 const SECRET = 'hunter2-secret';
-const JSON_TYPE = 'application/json';
-/** A deployed account node, as Node-RED's registry returns it. */
-const deployed = (id: string) => ({ id, type: 'alexa-smart-home-v3-conf' });
-
-function fakeRed(getNode: (id: string) => unknown) {
-  const routes = new Map<string, Handler[]>();
-  const log = {
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-    debug: vi.fn(),
-    trace: vi.fn(),
-  };
-  const add =
-    (method: string) =>
-    (path: string, ...handlers: Handler[]) => {
-      routes.set(`${method} ${path}`, handlers);
-    };
-  const red = {
-    nodes: { getNode },
-    log,
-    httpAdmin: { get: add('GET'), post: add('POST'), use: vi.fn() },
-    auth: { needsPermission: (permission: string) => permission },
-  } as unknown as NodeAPI;
-  return { red, routes, log };
-}
-
-/** A response as Express gives it: sending ends it ('finish'). */
-function fakeResponse(
-  resolve: (answer: { status: number; body: unknown }) => void,
-) {
-  let status = 200;
-  const events = new EventEmitter();
-  const end = (answer: { status: number; body: unknown }): void => {
-    resolve(answer);
-    events.emit('finish');
-    events.emit('close');
-  };
-  const response = {
-    status(code: number) {
-      status = code;
-      return response;
-    },
-    send(body?: unknown) {
-      end({ status, body });
-    },
-    sendStatus(code: number) {
-      end({ status: code, body: undefined });
-    },
-    once(event: string, listener: () => void) {
-      events.once(event, listener);
-      return response;
-    },
-    /** The client gives up before the answer: the connection closes. */
-    abort() {
-      events.emit('close');
-    },
-  };
-  return response;
-}
-
-function open(handler: Handler | undefined, request: Record<string, unknown>) {
-  let response: ReturnType<typeof fakeResponse> | undefined;
-  const answer = new Promise<{ status: number; body: unknown }>((resolve) => {
-    response = fakeResponse(resolve);
-  });
-  void handler?.(
-    { params: {}, headers: {}, ...request },
-    response,
-    () => undefined,
-  );
-  return { answer, abort: () => response?.abort() };
-}
-
-const call = (handler: Handler | undefined, request: Record<string, unknown>) =>
-  open(handler, request).answer;
-
-const lists = (): DeviceLists => ({
-  refresh: vi.fn(() => Promise.resolve({ ok: true as const, devices: [] })),
-  get: () => undefined,
-  track: () => undefined,
-  untrack: vi.fn(),
-  load: () => Promise.resolve(undefined),
-});
 
 describe('admin routes', () => {
-  it('registers the check and the device list, with editor permissions', () => {
+  it('registers the check, the device list and the Devices sidebar, with editor permissions', () => {
     const { red, routes } = fakeRed(() => null);
     registerAdminRoutes(red, lists());
     expect([...routes.keys()]).toEqual([
       'POST /alexa-smart-home-v3/check-account',
       'GET /alexa-smart-home-v3/devices/:id',
+      'GET /alexa-smart-home-v3/status/:id',
+      'GET /alexa-smart-home-v3/overview/:id',
+      'POST /alexa-smart-home-v3/send-now/:id',
+      'POST /alexa-smart-home-v3/clear/:id',
     ]);
+    const permission = (route: string) => routes.get(route)?.[0];
+    for (const route of ['status', 'overview']) {
+      expect(permission(`GET /alexa-smart-home-v3/${route}/:id`)).toBe(
+        'alexa-smart-home-v3-conf.read',
+      );
+    }
+    for (const route of ['send-now', 'clear']) {
+      expect(permission(`POST /alexa-smart-home-v3/${route}/:id`)).toBe(
+        'alexa-smart-home-v3-conf.write',
+      );
+    }
     expect(routes.get('POST /alexa-smart-home-v3/check-account')?.[0]).toBe(
       'alexa-smart-home-v3-conf.write',
     );

@@ -60,6 +60,15 @@
   <p>Once the account's device list has loaded, state for a device that is not on the account is not
      sent, and the log names the device once a day. To load the list again, press the refresh button
      next to the device list in a command or state node.</p>
+  <p>The <b>Smart home</b> sidebar shows what is happening on this bridge: the account's connection,
+     each device with its last known state, and what needs a fix. A green mark means your flows reported
+     the device since Node-RED started, grey that they have not (the state shown is the service's), amber
+     a problem. Click a device to show its node. <b>Problems</b> lists only what needs a fix, and
+     <b>Details</b> counts commands since Node-RED started. <b>Send now</b> sends the last known state
+     again; <b>Clear</b>, under the <b>More actions</b> button, forgets it until your flows report again.</p>
+  <p>The sidebar reads everything from this Node-RED. Its figures are counted here, in memory, and start
+     again when Node-RED restarts; only the device list and the service's last known state come from the
+     service.</p>
 </script>
 
 <script type="text/javascript">
@@ -85,10 +94,18 @@
       window.alexaSmartHomeV3.showVersion(this.type, "alexa-smart-home-v3-conf-version");
       window.alexaSmartHomeV3.prepareAccountCheck(this.id);
     },
+    // The Devices sidebar comes and goes with this node type.
+    onpaletteadd: function () {
+      if (window.alexaSmartHomeV3Devices) window.alexaSmartHomeV3Devices.add();
+    },
+    onpaletteremove: function () {
+      if (window.alexaSmartHomeV3Devices) window.alexaSmartHomeV3Devices.remove();
+    },
   });
 </script>
 
 <script src="resources/node-red-contrib-alexa-smart-home/alexa-editor.js"></script>
+<script src="resources/node-red-contrib-alexa-smart-home/devices-sidebar.js"></script>
 
 <script type="text/x-red" data-template-name="alexa-smart-home-v3">
   <div class="form-row">
@@ -164,6 +181,13 @@
     <dt>_messageId, _endpointId, _confId</dt>
     <dd>identify the command for the Response and State nodes. Keep them on the message.</dd>
   </dl>
+  <h3>Details</h3>
+  <p>Google's "brighter" and "dimmer" arrive as <code>AdjustBrightness</code>, and "warmer" and
+     "cooler" as <code>AdjustTargetTemperature</code>, with the change in <code>payload</code>, as
+     from Alexa. Google sends them only for devices without state reporting. A negative percent from
+     Google counts as dimmer.</p>
+  <p>A command the node cannot read does not reach your flow. The node warns and answers it as not
+     supported.</p>
 </script>
 
 <script type="text/javascript">

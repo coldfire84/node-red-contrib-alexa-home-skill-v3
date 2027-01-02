@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConnectTransport } from '../../../src/core/ports.js';
 import { fakeClock } from '../core/fake-clock.js';
+import { SIGNAL_GAP_MS } from '../../../src/core/session/change-signal.js';
 import { registerConfigNode } from '../../../src/nodes/config-node.js';
 import { createAccountSession } from '../../../src/core/session.js';
 import {
@@ -77,6 +78,48 @@ describe('createDeviceLists: tracking an account', () => {
     const lists = createDeviceLists(log(), fetch, { clock, random: () => 0 });
     return { lists, fetch, timers };
   }
+
+  it('says when the list it holds arrived, and nothing before', async () => {
+    const { timers, clock, time } = fakeClock();
+    const fetch = vi.fn(() =>
+      Promise.resolve({ ok: true as const, devices: [], revision: 2 }),
+    );
+    const lists = createDeviceLists(log(), fetch, { clock, random: () => 0 });
+    lists.track(account, log())?.announced(2);
+    expect(lists.fetchedAt('conf')).toBeUndefined();
+    time.now = 5000;
+    timers.shift()?.run();
+    await vi.waitFor(() => {
+      expect(lists.fetchedAt('conf')).toBe(5000);
+    });
+    expect(lists.fetchedAt('other')).toBeUndefined();
+  });
+
+  it('says when the last fetch failed, until one works', async () => {
+    const { timers, clock, time } = fakeClock();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        error: 'status',
+        status: 500,
+        message: 'HTTP 500',
+      })
+      .mockResolvedValue({ ok: true, devices: [], revision: 2 });
+    const lists = createDeviceLists(log(), fetch, { clock, random: () => 0 });
+    lists.track(account, log())?.announced(2);
+    time.now = 7000;
+    timers.shift()?.run();
+    await vi.waitFor(() => {
+      expect(lists.failedAt('conf')).toBe(7000);
+    });
+    expect(lists.failedAt('other')).toBeUndefined();
+    timers.shift()?.run();
+    await vi.waitFor(() => {
+      expect(lists.failedAt('conf')).toBeUndefined();
+    });
+    expect(lists.fetchedAt('conf')).toBe(7000);
+  });
 
   it('fetches after the start wait, and keeps the list for the editor', async () => {
     const { lists, fetch, timers } = setup();
@@ -390,7 +433,9 @@ describe('the account node at start', () => {
   ) {
     userDir = mkdtempSync(path.join(os.tmpdir(), 'device-lists-test-'));
     let construct: ((this: Node, definition: never) => void) | undefined;
+    const comms = { publish: vi.fn() };
     const red = {
+      comms,
       log: log(),
       nodes: {
         createNode: vi.fn(),
@@ -404,6 +449,8 @@ describe('the account node at start', () => {
     const deviceLists: DeviceLists = {
       refresh: vi.fn(),
       get: () => undefined,
+      fetchedAt: () => undefined,
+      failedAt: () => undefined,
       track,
       untrack,
       load: () => Promise.resolve(undefined),
@@ -437,7 +484,7 @@ describe('the account node at start', () => {
       webapiurl: 'web.example',
       ...definition,
     } as never);
-    return { node, untrack, closers };
+    return { node, untrack, closers, comms };
   }
 
   const directory = (isMissing: boolean) => ({
@@ -448,6 +495,8 @@ describe('the account node at start', () => {
     announced: vi.fn(),
     disconnected: vi.fn(),
     isMissing: vi.fn(() => isMissing),
+    isCurrent: vi.fn(() => !isMissing),
+    lacks: vi.fn(() => isMissing),
   });
 
   it('keeps its device list current from the start, and stops on close', () => {
@@ -463,11 +512,40 @@ describe('the account node at start', () => {
       },
       expect.objectContaining({ warn: expect.any(Function) as unknown }),
       expect.any(Function),
+      expect.any(Function),
     );
     for (const close of closers) close(false, () => undefined);
     expect(untrack).toHaveBeenCalledWith('conf', sync, false);
     for (const close of closers) close(true, () => undefined);
     expect(untrack).toHaveBeenLastCalledWith('conf', sync, true);
+  });
+
+  it('tells the open editors that the account changed, with nothing else, and once on close', () => {
+    vi.useFakeTimers();
+    try {
+      let failed: (() => void) | undefined;
+      const track = vi.fn<DeviceLists['track']>((...args) => {
+        failed = args[3];
+        return directory(false);
+      });
+      const { closers, comms } = startAccount({}, track);
+      comms.publish.mockClear();
+      failed?.();
+      failed?.();
+      vi.advanceTimersByTime(SIGNAL_GAP_MS);
+      expect(comms.publish.mock.calls).toStrictEqual([
+        ['alexa-smart-home/changed/conf', { what: 'status' }, false],
+      ]);
+      // A redeploy with a signal waiting: told once, at once.
+      failed?.();
+      for (const close of closers) close(false, () => undefined);
+      vi.advanceTimersByTime(SIGNAL_GAP_MS * 5);
+      expect(comms.publish.mock.calls.slice(1)).toStrictEqual([
+        ['alexa-smart-home/changed/conf', { what: 'list' }, false],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("brings the account's known state in line with each list it keeps", () => {

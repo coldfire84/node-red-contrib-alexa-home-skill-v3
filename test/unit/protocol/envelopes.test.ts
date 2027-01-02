@@ -1,6 +1,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
+import { UNSUPPORTED_REASON } from '../../../src/core/model.js';
 import { MQTT_STATE_PROPERTIES } from '../../../src/protocol/constants.js';
 import {
   decodeInbound,
@@ -53,6 +54,34 @@ describe('encodeAck', () => {
       ok: true,
     });
   });
+
+  it('says why a failure was answered by the add-in, and matches the response contract', () => {
+    const json = encodeAck(
+      {
+        messageId: 'm-1',
+        endpointId: '42',
+        success: false,
+        reason: UNSUPPORTED_REASON,
+      },
+      '0f8e6a52-3c1d-4b7e-9a2f-5d4c3b2a1908',
+      3,
+    );
+    expect(json).toBe(
+      '{"messageId":"m-1","success":false,"reason":"unsupported","installId":"0f8e6a52-3c1d-4b7e-9a2f-5d4c3b2a1908","handledMs":3}',
+    );
+    expect(validateResponseMessage(JSON.parse(json))).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it.each(['invalidValue', '', 7])(
+    'the response contract refuses the reason %j',
+    (reason) => {
+      expect(
+        validateResponseMessage({ messageId: 'm-1', success: false, reason }),
+      ).toMatchObject({ ok: false });
+    },
+  );
 
   it.each([-1, 1.5, '125', null])(
     'the response contract refuses handledMs %j',

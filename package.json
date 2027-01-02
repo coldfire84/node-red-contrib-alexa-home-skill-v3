@@ -1,6 +1,6 @@
 {
   "name": "node-red-contrib-alexa-smart-home",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Integrate Alexa and Google Assistant / Google Home in your Node-RED flows.",
   "keywords": [
     "node-red",
@@ -26,7 +26,9 @@
     "dist/**/*.js",
     "dist/alexa.html",
     "dist/icons/",
-    "resources/alexa-editor.js"
+    "dist/locales/",
+    "resources/alexa-editor.js",
+    "resources/devices-sidebar.js"
   ],
   "scripts": {
     "build": "node scripts/build.mjs",

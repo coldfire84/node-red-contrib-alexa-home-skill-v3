@@ -81,6 +81,13 @@ export interface DeviceStates {
   ) => readonly string[];
   /** How many states were recorded so far: the `recorded` of the latest. */
   readonly recordings: () => number;
+  /** The devices kept, by the key they are kept under (canonical ID). */
+  readonly knownDevices: () => readonly string[];
+  /**
+   * Forgets every device (the user pressed Clear). recordings() keeps
+   * counting, so values recorded later never share a count with earlier ones.
+   */
+  readonly clear: () => void;
   /**
    * Brings the store in line with the service's device list, and takes the
    * stored values it gives back. Returns which properties, still waiting
@@ -290,6 +297,10 @@ export function createDeviceStates(): DeviceStates {
       return marked;
     },
     recordings: () => recordings,
+    knownDevices: () => [...devices.keys()],
+    clear: () => {
+      devices.clear();
+    },
     applyList: (list) => applyDeviceList(devices, list),
   };
 }

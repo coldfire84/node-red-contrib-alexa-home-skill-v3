@@ -111,6 +111,8 @@ const responseShape = object(
     success: flag,
     // Only on automatic acknowledgements, from add-in 0.6.0.
     auto: optional(oneOf([true])),
+    // Only when the add-in answered a command it cannot read, from 0.6.1.
+    reason: optional(oneOf(['unsupported'])),
     installId,
     handledMs: optional(wholeNumber),
   },
@@ -187,6 +189,10 @@ const GOOGLE = 'action.devices.commands.';
 export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}ActivateScene`]: fields({ deactivate: optional(flag) }),
   [`${GOOGLE}BrightnessAbsolute`]: fields({ brightness: optional(anyNumber) }),
+  [`${GOOGLE}BrightnessRelative`]: fields({
+    brightnessRelativePercent: optional(anyNumber),
+    brightnessRelativeWeight: optional(anyNumber),
+  }),
   [`${GOOGLE}ColorAbsolute`]: fields({
     color: fields({
       temperature: optional(anyNumber),
@@ -220,6 +226,11 @@ export const GOOGLE_COMMAND_PARAMS: Readonly<Record<string, Check>> = {
   [`${GOOGLE}ThermostatTemperatureSetpoint`]: fields({
     thermostatTemperatureSetpoint: optional(anyNumber),
     // The thermostat's own scale, which the service converts to (0.64 on).
+    temperatureScale: optional(oneOf(['CELSIUS', 'FAHRENHEIT'])),
+  }),
+  [`${GOOGLE}TemperatureRelative`]: fields({
+    thermostatTemperatureRelativeDegree: optional(anyNumber),
+    thermostatTemperatureRelativeWeight: optional(anyNumber),
     temperatureScale: optional(oneOf(['CELSIUS', 'FAHRENHEIT'])),
   }),
   [`${GOOGLE}volumeRelative`]: fields({ relativeSteps: anyNumber }),

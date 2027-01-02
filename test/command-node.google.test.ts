@@ -229,7 +229,7 @@ describe('Google execution mapping', () => {
       {},
       'Google command "action.devices.commands.Dock" is not supported by this node',
     ],
-    ...['TemperatureRelative', 'BrightnessRelative', 'returnChannel'].map(
+    ...['returnChannel'].map(
       (command): [string, string, Record<string, unknown>, string] => [
         `the command ${command}`,
         command,
@@ -262,10 +262,12 @@ describe('Google execution mapping', () => {
           message: {
             messageId: 'req-1',
             success: false,
+            reason: 'unsupported',
             installId: anInstallId,
           },
         }),
       ]);
+      expect(warn).toHaveBeenCalledOnce();
     },
   );
 });

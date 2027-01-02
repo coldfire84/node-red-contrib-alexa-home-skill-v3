@@ -1,6 +1,7 @@
 import { GOOGLE_COMMAND_PARAMS } from '../../contract/messages.js';
 import { describe, expect, it } from 'vitest';
 
+import { commandToState } from '../../../src/core/state/command-to-state.js';
 import {
   GOOGLE_COMMAND_NAMES,
   mapGoogleExecution,
@@ -129,12 +130,79 @@ describe('mapGoogleExecution', () => {
     });
   });
 
-  it.each(['TemperatureRelative', 'BrightnessRelative', 'returnChannel'])(
-    '%s is not supported',
-    (name) => {
-      expect(mapGoogleExecution(GOOGLE + name, {})).toBeUndefined();
+  it.each([
+    ['BrightnessRelative', { brightnessRelativePercent: '10' }],
+    [
+      'BrightnessRelative',
+      { brightnessRelativePercent: null, brightnessRelativeWeight: 2 },
+    ],
+    ['BrightnessRelative', { brightnessRelativeWeight: 'up' }],
+    [
+      'BrightnessRelative',
+      { brightnessRelativePercent: Number.POSITIVE_INFINITY },
+    ],
+    ['BrightnessRelative', undefined],
+    ['TemperatureRelative', { thermostatTemperatureRelativeDegree: 'warmer' }],
+    [
+      'TemperatureRelative',
+      { thermostatTemperatureRelativeDegree: Number.NaN },
+    ],
+    ['TemperatureRelative', { thermostatTemperatureRelativeWeight: '1' }],
+    ['TemperatureRelative', undefined],
+  ])('%s with params %j is unsupported', (name, params) => {
+    expect(mapGoogleExecution(GOOGLE + name, params)).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'BrightnessRelative',
+      { brightnessRelativePercent: 20 },
+      { brightness: 40 },
+      { brightness: 60 },
+    ],
+    [
+      'BrightnessRelative',
+      { brightnessRelativeWeight: -2 },
+      { brightness: 40 },
+      { brightness: 20 },
+    ],
+    [
+      'TemperatureRelative',
+      { thermostatTemperatureRelativeWeight: 1 },
+      { thermostatSetPoint: 20 },
+      { thermostatSetPoint: 21 },
+    ],
+  ])(
+    'reaches the state node like the Alexa command: %s %j from %j reports %j',
+    (name, params, known, state) => {
+      const fields = mapGoogleExecution(GOOGLE + name, params);
+      expect(
+        commandToState(String(fields?.command), fields?.payload, known),
+      ).toMatchObject({ kind: 'state', state });
     },
   );
+
+  it('reaches the state node like the Alexa command: without a known value, a setpoint change is reported as the change', () => {
+    const fields = mapGoogleExecution(GOOGLE + 'TemperatureRelative', {
+      thermostatTemperatureRelativeDegree: -1.5,
+    });
+    expect(
+      commandToState(String(fields?.command), fields?.payload),
+    ).toStrictEqual({ kind: 'state', state: { targetSetpointDelta: -1.5 } });
+  });
+
+  it('reaches the state node like the Alexa command: without a known brightness, nothing is reported', () => {
+    const fields = mapGoogleExecution(GOOGLE + 'BrightnessRelative', {
+      brightnessRelativeWeight: 1,
+    });
+    expect(
+      commandToState(String(fields?.command), fields?.payload),
+    ).toMatchObject({ kind: 'not-known', property: 'brightness' });
+  });
+
+  it.each(['returnChannel'])('%s is not supported', (name) => {
+    expect(mapGoogleExecution(GOOGLE + name, {})).toBeUndefined();
+  });
 
   it.each(['S10', 'S3', 'speed_high'])(
     'passes the fan speed %s on as its name, as 0.4.68 did',

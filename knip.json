@@ -3,6 +3,7 @@
   "entry": [
     "src/alexa.ts",
     "src/editor/alexa-editor.ts",
+    "src/editor/devices-sidebar/*.ts",
     "test/**/*.test.ts",
     "scripts/*.mjs",
     "*.config.{mjs,cjs}"

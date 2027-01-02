@@ -11,6 +11,7 @@ import {
 } from '../../../src/nodes/account-check.js';
 import type { DeviceLists } from '../../../src/nodes/device-lists.js';
 import { discoveryEndpoint } from '../../fixtures/devices.js';
+import { lists } from '../../helpers/admin-routes.js';
 
 type Refresh = DeviceLists['refresh'];
 type Fetched = Awaited<ReturnType<Refresh>>;
@@ -38,13 +39,7 @@ function setUp(
   );
   const findStored = vi.fn((id: string) => options.stored?.[id]);
   const check = createAccountCheck({
-    deviceLists: {
-      refresh,
-      get: () => undefined,
-      track: () => undefined,
-      untrack: vi.fn(),
-      load: () => Promise.resolve(undefined),
-    },
+    deviceLists: { ...lists(), refresh },
     findStored,
     now: () => time,
     ...(options.later ? { later: options.later } : {}),

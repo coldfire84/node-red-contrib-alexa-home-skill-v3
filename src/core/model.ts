@@ -4,6 +4,16 @@
  * these types.
  */
 
+/**
+ * Why the add-in answered a command as failed by itself: it could not read
+ * the command. The add-in's own word, not an assistant's error code; the
+ * service picks the answer it gives Alexa or Google.
+ */
+export const UNSUPPORTED_REASON = 'unsupported';
+
+/** The reasons a failure can carry (see UNSUPPORTED_REASON). */
+export type AckReason = typeof UNSUPPORTED_REASON;
+
 /** The answer to one command: did the device carry it out? */
 export interface CommandAck {
   /** The command's ID (Alexa messageId, Google requestId). */
@@ -16,6 +26,11 @@ export interface CommandAck {
    * Google it is pending.
    */
   readonly auto?: true;
+  /**
+   * Set only on a failure the add-in answered by itself, never on one the
+   * flow reported.
+   */
+  readonly reason?: AckReason;
 }
 
 /**

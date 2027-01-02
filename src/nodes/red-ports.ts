@@ -75,6 +75,8 @@ interface AdminResponse {
   status(code: number): AdminResponse;
   send(body?: unknown): void;
   sendStatus(code: number): void;
+  /** Sets a response header. */
+  set(field: string, value: string): AdminResponse;
   /** 'finish' once the response is sent; 'close' when the connection ends. */
   once(event: 'finish' | 'close', listener: () => void): unknown;
 }
@@ -115,5 +117,12 @@ export interface NodeAPI {
   };
   readonly auth: {
     needsPermission(permission: string): AdminHandler;
+  };
+  /**
+   * Messages to the open editors (missing in some test harnesses). Node-RED
+   * sends each one to every editor signed in with status.read.
+   */
+  readonly comms?: {
+    publish(topic: string, data: unknown, retain: boolean): void;
   };
 }

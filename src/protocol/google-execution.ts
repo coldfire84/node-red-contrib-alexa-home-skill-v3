@@ -118,17 +118,28 @@ function thermostatSetMode(params: unknown): CommandFields | undefined {
  */
 const volumeRelative = numberParam('relativeSteps', 'AdjustVolume');
 
-/** The scales a setpoint can be labelled with. */
-const TEMPERATURE_SCALES: readonly unknown[] = ['CELSIUS', 'FAHRENHEIT'];
+type TemperatureScale = 'CELSIUS' | 'FAHRENHEIT';
+
+/**
+ * One step of a relative temperature weight in each scale a setpoint can be
+ * labelled with: about one Celsius degree, so a Celsius step is never sent
+ * as the same number of Fahrenheit degrees.
+ */
+const TEMPERATURE_STEP_PER_WEIGHT: Readonly<Record<TemperatureScale, number>> =
+  { CELSIUS: 1, FAHRENHEIT: 2 };
+
+const isScale = (value: unknown): value is TemperatureScale =>
+  typeof value === 'string' &&
+  Object.hasOwn(TEMPERATURE_STEP_PER_WEIGHT, value);
 
 /**
  * Google sends setpoints in degrees Celsius. From 0.64 the service converts
  * them to the thermostat's own scale and names it in temperatureScale;
  * without a known name (an older service) the value is Celsius.
  */
-function setpointScale(params: unknown): string {
+function setpointScale(params: unknown): TemperatureScale {
   const scale = read(params, 'temperatureScale');
-  return TEMPERATURE_SCALES.includes(scale) ? String(scale) : 'CELSIUS';
+  return isScale(scale) ? scale : 'CELSIUS';
 }
 
 function setpoint(params: unknown): CommandFields | undefined {
@@ -140,6 +151,94 @@ function setpoint(params: unknown): CommandFields | undefined {
         temperatureScale: setpointScale(params),
       }
     : undefined;
+}
+
+/** Google's relative weights run from -MAX_RELATIVE_WEIGHT to MAX_RELATIVE_WEIGHT. */
+const MAX_RELATIVE_WEIGHT = 5;
+/** One step of a relative brightness weight, in percent. */
+const BRIGHTNESS_PERCENT_PER_WEIGHT = 10;
+/** The largest relative brightness change either way, in percent. */
+const RELATIVE_BRIGHTNESS_LIMIT = 100;
+
+const isInteger = (value: unknown): value is number => Number.isInteger(value);
+
+const clamp = (value: number, limit: number): number =>
+  Math.min(Math.max(value, -limit), limit);
+
+/** A relative change as Google sends it: an amount, or a weight of steps. */
+interface RelativeChange {
+  readonly amount: number;
+  readonly isWeight: boolean;
+}
+
+/**
+ * Reads a relative command's params: the amount (`amountKey`) when it is
+ * there, else the weight, a whole number clamped to MAX_RELATIVE_WEIGHT. An
+ * amount that is there but not valid is not supported: it does not fall
+ * back to the weight.
+ */
+function relativeChange(
+  params: unknown,
+  amountKey: string,
+  isAmount: (value: unknown) => value is number,
+  weightKey: string,
+): RelativeChange | undefined {
+  const amount = read(params, amountKey);
+  if (amount !== undefined) {
+    return isAmount(amount) ? { amount, isWeight: false } : undefined;
+  }
+  const weight = read(params, weightKey);
+  return isInteger(weight)
+    ? { amount: clamp(weight, MAX_RELATIVE_WEIGHT), isWeight: true }
+    : undefined;
+}
+
+/**
+ * "Brighter" or "dimmer" for a device without state reporting: Google's
+ * percent (a whole number; a negative one is taken as dimmer) or weight, as
+ * the change of an Alexa AdjustBrightness.
+ */
+function brightnessRelative(params: unknown): CommandFields | undefined {
+  const change = relativeChange(
+    params,
+    'brightnessRelativePercent',
+    isInteger,
+    'brightnessRelativeWeight',
+  );
+  if (change === undefined) return undefined;
+  return {
+    command: 'AdjustBrightness',
+    payload: change.isWeight
+      ? change.amount * BRIGHTNESS_PERCENT_PER_WEIGHT
+      : clamp(change.amount, RELATIVE_BRIGHTNESS_LIMIT),
+  };
+}
+
+/** A weight of temperature steps, in degrees of the scale. */
+const temperatureStep = (weight: number, scale: TemperatureScale): number =>
+  weight * TEMPERATURE_STEP_PER_WEIGHT[scale];
+
+/**
+ * "Warmer" or "cooler" for a device without state reporting: Google's
+ * degrees or weight, as the change of an Alexa AdjustTargetTemperature,
+ * labelled with the scale as setpoints are.
+ */
+function temperatureRelative(params: unknown): CommandFields | undefined {
+  const change = relativeChange(
+    params,
+    'thermostatTemperatureRelativeDegree',
+    isNumber,
+    'thermostatTemperatureRelativeWeight',
+  );
+  if (change === undefined) return undefined;
+  const scale = setpointScale(params);
+  return {
+    command: 'AdjustTargetTemperature',
+    payload: change.isWeight
+      ? temperatureStep(change.amount, scale)
+      : change.amount,
+    temperatureScale: scale,
+  };
 }
 
 function selectChannel(params: unknown): CommandFields | undefined {
@@ -178,6 +277,7 @@ const GOOGLE_EXECUTIONS: ReadonlyMap<string, ExecutionRow> = new Map(
     [
       ['ActivateScene', activateScene],
       ['BrightnessAbsolute', numberParam('brightness', 'SetBrightness')],
+      ['BrightnessRelative', brightnessRelative],
       ['ColorAbsolute', colorAbsolute],
       ['LockUnlock', lockUnlock],
       ['mediaPause', renamed('Pause')],
@@ -198,6 +298,7 @@ const GOOGLE_EXECUTIONS: ReadonlyMap<string, ExecutionRow> = new Map(
       ['setVolume', numberParam('volumeLevel', 'SetVolume')],
       ['ThermostatTemperatureSetpoint', setpoint],
       ['ThermostatSetMode', thermostatSetMode],
+      ['TemperatureRelative', temperatureRelative],
       ['volumeRelative', volumeRelative],
     ] as const
   ).map(([name, row]) => [GOOGLE + name, row]),

@@ -3,10 +3,30 @@ import { describe, expect, it } from 'vitest';
 import {
   deviceRange,
   deviceCapabilities,
+  takesCommands,
   unsupportedProperties,
 } from '../../../../src/core/state/capabilities.js';
 import { discoveryEndpoint } from '../../../fixtures/devices.js';
 import { STATE_PROPERTY_NAMES } from '../../../../src/core/state/validate.js';
+
+describe('takesCommands', () => {
+  it.each([
+    [
+      'a temperature and humidity sensor',
+      ['TemperatureSensor', 'HumiditySensor'],
+      false,
+    ],
+    ['a contact sensor', ['ContactSensor'], false],
+    ['a motion sensor', ['MotionSensor'], false],
+    ['no capability beyond Alexa itself', [], false],
+    ['a thermostat', ['ThermostatController', 'TemperatureSensor'], true],
+    ['a light with a motion sensor', ['PowerController', 'MotionSensor'], true],
+    ['a capability not known here', ['SceneController'], true],
+    ['capabilities not known (yet)', undefined, true],
+  ])('%s: %j takes commands: %s', (_name, capabilities, expected) => {
+    expect(takesCommands(capabilities)).toBe(expected);
+  });
+});
 
 describe('unsupportedProperties', () => {
   it('lists the properties no capability of the device covers', () => {

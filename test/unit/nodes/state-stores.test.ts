@@ -61,4 +61,20 @@ describe('createStateStores', () => {
     retired.states.recordState('42', { power: 'OFF' }, 1);
     expect(current.states.deviceState('42')).toBeUndefined();
   });
+
+  it('keeps the stats with the store: across a deploy, new for another account, gone when removed', () => {
+    const stores = createStateStores({
+      now: () => 0,
+      after: () => () => undefined,
+    });
+    stores.lease('conf', ACCOUNT).stats.routed();
+    expect(stores.lease('conf', ACCOUNT).stats.read().commands).toBe(1);
+    expect(
+      stores.lease('conf', { ...ACCOUNT, username: 'bob' }).stats.read()
+        .commands,
+    ).toBe(0);
+    stores.lease('conf', ACCOUNT).stats.routed();
+    stores.remove('conf');
+    expect(stores.lease('conf', ACCOUNT).stats.read().commands).toBe(0);
+  });
 });
